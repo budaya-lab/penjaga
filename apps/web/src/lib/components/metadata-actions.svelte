@@ -29,17 +29,17 @@
   let canCommit = $derived(!!commitUrl && !saving && !committing && !refreshing && !dirty && !syncError && !checksPending && !hasIssues && !branchBlocked && hasDatasetChanges(gitState));
   let status = $derived.by(() => {
     if (saving) return 'Saving metadata…';
-    if (committing) return 'Committing and pushing saved metadata…';
-    if (dirty || syncError) return 'Unsaved edits. Save before committing.';
-    if (checksPending) return 'Checking metadata before commit…';
-    if (hasIssues) return 'Resolve metadata checks before committing. Save can still keep incomplete work locally.';
+    if (committing) return 'Publishing saved changes to GitHub…';
+    if (dirty || syncError) return 'Unsaved edits. Save before publishing.';
+    if (checksPending) return 'Checking metadata before publishing…';
+    if (hasIssues) return 'Resolve metadata checks before publishing. Save can still keep incomplete work locally.';
     if (refreshing) return 'Checking saved files and unpushed commits…';
     if (gitState?.status !== 'ready') return gitState?.message ?? 'Git status has not been checked.';
-    if (branchBlocked) return `You are on ${gitState.branch}. Switch to a feature branch before committing or pushing.`;
+    if (branchBlocked) return `You are on ${gitState.branch}. Switch to a feature branch before publishing.`;
     if (gitState.changes.length) return `Saved changes in ${gitState.changes.join(' and ')} need a commit.`;
     if (gitState.ahead === null) return 'This branch has not been published to origin yet.';
     if (gitState.ahead > 0) return `${gitState.ahead} local commit${gitState.ahead === 1 ? '' : 's'} ready to push.`;
-    return 'Nothing to commit or push.';
+    return 'Nothing to publish to GitHub.';
   });
 
   onMount(() => { if (gitUrl) void refreshGit(); });
@@ -108,7 +108,7 @@
   <div class="flex flex-wrap items-center gap-2">
     <Button type="button" disabled={saving || committing || !!syncError || !dirty} onclick={save}>Save changes</Button>
     <Button type="button" variant="outline" disabled={!canCommit} onclick={openCommit}>
-      {committing ? 'Committing & pushing…' : gitState?.status === 'ready' && !gitState.changes.length && hasDatasetChanges(gitState) ? 'Push changes' : 'Commit & push'}
+      {committing ? 'Publishing…' : 'Publish to GitHub'}
     </Button>
     <Button type="button" variant="outline" disabled>Reset form</Button>
     <Button href={reloadUrl} variant="ghost" data-sveltekit-reload>Reload file</Button>
@@ -120,8 +120,8 @@
   oncancel={(event) => { if (committing) event.preventDefault(); }}
   class="m-auto w-full max-w-lg rounded-lg border bg-background p-6 text-foreground shadow-lg backdrop:bg-foreground/20">
   <form onsubmit={(event) => { event.preventDefault(); void commit(); }} class="flex flex-col gap-4" aria-busy={committing}>
-    <h2 id={`${id}-title`} class="font-heading text-xl font-semibold">{gitState?.status === 'ready' && gitState.changes.length ? 'Commit & push saved changes' : 'Push existing commits'}</h2>
-    <p id={`${id}-scope`} class="text-sm text-muted-foreground">Only saved metadata and generated README changes go to <strong>{gitState?.status === 'ready' ? gitState.branch : 'the current branch'}</strong>. Unrelated changes stay untouched. This does not submit to the portal.</p>
+    <h2 id={`${id}-title`} class="font-heading text-xl font-semibold">Publish to GitHub</h2>
+    <p id={`${id}-scope`} class="text-sm text-muted-foreground">Only saved metadata and generated README changes go to <strong>{gitState?.status === 'ready' ? gitState.branch : 'the current branch'}</strong>. Unrelated changes stay untouched. This does not create a release or submit to the portal.</p>
     {#if gitState?.status === 'ready' && gitState.changes.length}
       <ul class="list-disc pl-5 text-sm">{#each gitState.changes as path (path)}<li><code>{path}</code></li>{/each}</ul>
       <Field.Field>
@@ -134,7 +134,7 @@
     {#if commitError}<p role="alert" class="text-sm text-destructive">{commitError}</p>{/if}
     <div class="flex flex-wrap justify-end gap-2">
       <Button type="button" variant="ghost" disabled={committing} onclick={() => closeDialog?.()}>Cancel</Button>
-      <Button type="submit" disabled={!canCommit || !message.trim()}>{committing ? 'Pushing…' : 'Confirm push'}</Button>
+      <Button type="submit" disabled={!canCommit || !message.trim()}>{committing ? 'Publishing…' : 'Publish to GitHub'}</Button>
     </div>
   </form>
 </dialog>

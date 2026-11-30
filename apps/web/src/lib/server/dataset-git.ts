@@ -72,7 +72,7 @@ export async function commitDataset(root: string | undefined, name: string, inpu
   const data = readMetadataObject(input.text);
   if (validateMetadata(data, policy).length) throw new DatasetGitError('Resolve metadata checks before committing and pushing.');
   const saved = await readDatasetSnapshot(root, name, 'datapackage.json');
-  if (!isDeepStrictEqual(data, readMetadataObject(saved.text))) throw new DatasetGitError('Save your metadata changes first, then commit and push.');
+  if (!isDeepStrictEqual(data, readMetadataObject(saved.text))) throw new DatasetGitError('Save your metadata changes first, then choose Publish to GitHub.');
   if (busy.has(saved.directory)) throw new DatasetGitError('A commit or push is already running for this dataset.');
   busy.add(saved.directory);
   const git = (args: string[]) => portalGit(run, saved.directory, args);
@@ -114,7 +114,7 @@ export async function commitDataset(root: string | undefined, name: string, inpu
     return { status: 'pushed', branch, commit, message: `Committed metadata and pushed ${branch}. Portal submission is a separate action.` };
   } catch (cause) {
     if (cause instanceof DatasetGitError) throw cause;
-    if (commit) throw new DatasetGitError(`Metadata is committed locally (${commit.slice(0, 8)}), but push failed. Check GitHub access, then retry Commit & push; it will reuse the commit.`, { cause });
+    if (commit) throw new DatasetGitError(`Metadata is committed locally (${commit.slice(0, 8)}), but push failed. Check GitHub access, then retry Publish to GitHub; it will reuse the commit.`, { cause });
     const detail = cause instanceof PortalError ? cause.message.split('.')[0] : 'Git operation failed';
     throw new DatasetGitError(`Could not commit dataset metadata (${detail}). Check the Git identity and GitHub access. Saved files and unrelated changes are retained.`, { cause });
   } finally { busy.delete(saved.directory); }

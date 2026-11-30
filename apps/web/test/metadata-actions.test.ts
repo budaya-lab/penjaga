@@ -31,13 +31,15 @@ test('commit controls depend on real Git changes and the editable message is onl
   assert.doesNotMatch(html.replace(dialog, ''), /Commit message/);
   assert.match(html, /refactor\/metadata/);
   const action = (body: string) => [...body.replace(/<dialog\b[\s\S]*?<\/dialog>/g, '').matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)]
-    .find(([button]) => /Commit &amp; push|Push changes/.test(button))?.[0] ?? '';
+    .find(([button]) => /Publish to GitHub/.test(button))?.[0] ?? '';
+  assert.match(action(html), /Publish to GitHub/);
+  assert.match(dialog, /does not create a release or submit to the portal/);
   assert.doesNotMatch(action(html), /\sdisabled(?:=|[\s/>])/);
   const clean = view({ branchState: { ...ready, changes: [] } });
   assert.match(action(clean), /\sdisabled(?:=|[\s/>])/);
-  assert.match(clean, /Nothing to commit or push/);
+  assert.match(clean, /Nothing to publish to GitHub/);
   const ahead = view({ branchState: { ...ready, changes: [], ahead: 1 } });
-  assert.match(action(ahead), /Push changes/);
+  assert.match(action(ahead), /Publish to GitHub/);
   assert.doesNotMatch(action(ahead), /\sdisabled(?:=|[\s/>])/);
   assert.match(ahead, /1 local commit ready to push/);
   for (const patch of [{ dirty: true }, { saving: true }, { checksPending: true }, { hasIssues: true }, { syncError: 'Pending edit' }, { branchState: { ...ready, branch: 'main' } }])

@@ -138,7 +138,7 @@ for (const mode of ['dev', 'built'] as const) {
     const { url } = await serve(t, mode, root);
     const html = await (await fetch(`${url}/datasets/ds-example?view=metadata`)).text();
     assert.match(html, /refactor\/test-metadata/);
-    assert.match(html, /Commit &amp; push/);
+    assert.match(html, /Publish to GitHub/);
     assert.match(html, /chore\(metadata\): update dataset metadata/);
     const gitState = await (await fetch(`${url}/datasets/ds-example/git`)).json();
     assert.deepEqual(gitState, { status: 'ready', branch: 'refactor/test-metadata', changes: ['datapackage.json'], ahead: null });
@@ -166,7 +166,7 @@ for (const mode of ['dev', 'built'] as const) {
       ['readme', 'README', 'Read-only README.md.'],
       ['metadata', 'Metadata', 'Edit locally, then save your changes.'],
       ['datapackage', 'datapackage.json', 'Read-only JSON preview.'],
-      ['portal', 'Portal submission', 'Save locally, push to GitHub, then review the portal change.'],
+      ['portal', 'Portal submission', 'Save locally, publish to GitHub, then review the portal change.'],
     ]) {
       const html = (await (await fetch(`${url}/datasets/ds-example?view=${view}`)).text()).replace(/<!--[\s\S]*?-->/g, '');
       const section = [...html.matchAll(/<section\b[^>]*aria-labelledby="([^"]+)"[^>]*>([\s\S]*)/g)]
@@ -191,13 +191,13 @@ for (const mode of ['dev', 'built'] as const) {
     const { url } = await serve(t, mode, root);
     const html = await (await fetch(`${url}/datasets/ds-example?view=datapackage`)).text();
     assert.match(html, /href="[^"]*\?view=portal"/);
-    assert.doesNotMatch(html, /Portal submission readiness|Refresh preview|Create \/ update portal PR/);
+    assert.doesNotMatch(html, /Portal submission readiness|Refresh preview|Submit to the portal/);
     const portal = await fetch(`${url}/datasets/ds-example?view=portal`);
     assert.equal(portal.status, 200);
     const portalHtml = await portal.text();
     assert.match(portalHtml, /Portal submission readiness/);
     assert.match(portalHtml, /Save metadata/);
-    assert.match(portalHtml, /Push to GitHub/);
+    assert.match(portalHtml, /Publish to GitHub/);
     assert.match(portalHtml, /Review portal PR/);
     assert.doesNotMatch(portalHtml, /Read-only JSON preview/);
     assert.equal((await fetch(`${url}/datasets/ds-missing?view=portal`)).status, 404);

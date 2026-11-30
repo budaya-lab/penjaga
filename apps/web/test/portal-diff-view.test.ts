@@ -57,7 +57,7 @@ test('renders an accessible unified diff with escaped metadata and all-addition/
   assert.match(gap, /bbbbbbbb/);
   assert.match(gap, /Pushed on GitHub/);
   assert.match(gap, /Saved locally/);
-  assert.match(gap, /Open Metadata to commit/);
+  assert.match(gap, /Open metadata to publish/);
   assert.match(gap, /aria-label="Metadata sync JSON diff"/);
   assert.doesNotMatch(gap, /<script>|Portal action stopped/);
 });
