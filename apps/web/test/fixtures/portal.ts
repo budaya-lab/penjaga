@@ -16,13 +16,14 @@ export async function portalFixture(t: TestContext) {
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const upstream = join(root, 'upstream');
   const clone = join(root, 'clone');
-  await fs.mkdir(upstream);
+  await fs.mkdir(join(upstream, 'public/data'), { recursive: true });
   const git = (args: string[], cwd = upstream) => command('git', args, cwd);
   await git(['init', '-b', 'main']);
   await git(['config', 'user.email', 'fixture@example.invalid']);
   await git(['config', 'user.name', 'Fixture']);
   await fs.writeFile(join(upstream, 'datasets.json'), '[]\n');
-  await git(['add', 'datasets.json']);
+  await fs.writeFile(join(upstream, 'public/data/untouched.csv'), 'original,count\nexample,1\n');
+  await git(['add', 'datasets.json', 'public/data/untouched.csv']);
   await git(['commit', '-m', 'Initial catalogue']);
   const calls: { program: string; args: string[] }[] = [];
   const run: typeof command = async (program, args, cwd) => {

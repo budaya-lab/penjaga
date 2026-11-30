@@ -132,7 +132,12 @@ applying proposal edits. The source reader checks the current dataset branch's p
 head through local `gh` authentication. It reads only a verified regular root
 descriptor at that SHA and compares its parsed metadata with the saved file.
 Git database metadata avoids file-diff endpoints; source histories and ordinary
-resource bytes are never fetched. Unsaved edits block the UI action. A saved/pushed
+resource bytes are never fetched. Release verification uses GraphQL
+[Ref.compare](https://docs.github.com/en/graphql/reference/objects#ref) to request
+only comparison status and base commit/tree IDs. It supports lightweight and
+annotated tags without REST commit/compare file patches. The non-recursive root
+tree and `buckets.csv` content use that verified commit. Only this allowlisted
+blob is additionally fetched for public-summary inclusion. Unsaved edits block the UI action. A saved/pushed
 mismatch returns a typed `needs-push` result before clone/dependency work, carrying
 only the two descriptors and verified source identity/branch/SHA. The Portal tab
 shows its readiness checklist, local-vs-GitHub diff and Metadata navigation rather
@@ -148,15 +153,21 @@ supplied totals; absent optional values remove stale catalogue values. Source
 links must be credential-free HTTPS without queries/fragments. Private resource paths stay
 metadata-only; counts are supplied, not inferred. Resource membership and order
 come from the pushed descriptor, with existing public bucket summaries retained
-as an approved exception when not already listed. A retained summary keeps its
-existing catalogue slot, clamped to the end if the list becomes shorter; it is
-not unconditionally appended. Object field order is not a semantic change.
-Both the preview and written proposal preserve existing field order, matching
-resources by unique name rather than array index. Other portal-only listings
-are removed; a declared bucket resource is not duplicated. Resource metadata is replaced, not merged with
-stale portal values. No resource files are copied or deleted. Public download
-updates keep reviewed release URLs for listed resources; new or changed public
-mappings require separate review and are blocked here.
+as an approved exception when not already listed. A valid root `buckets.csv`
+from the latest suitable SemVer release reachable from main is also copied to
+`public/data/buckets/<namespace>/<slug>.csv`, including for restricted sources.
+Its preview shows the release and up to 100 rows; its labels and counts are
+public. A portal-specific compatibility gate rejects summaries before preview
+unless the numeric header is `count` and counts use decimal digits only. Shared
+validation and local flexible-number support remain unchanged. Other portal-only listings are removed; a declared bucket resource must
+refer to root `buckets.csv` in CSV format and is not duplicated. A summary file
+can be refreshed only when the current catalogue record or matching record on
+the existing proposal branch already owns that exact path. Ordinary resource bytes are never copied or deleted. Object field order
+is not a semantic change. Both the preview and written proposal preserve
+existing field order, matching resources by unique name rather than array index.
+Resource metadata is replaced, not merged with stale portal values. Public
+download updates keep reviewed release URLs for listed resources; new or changed
+public mappings require separate review and are blocked here.
 
 Explicit disclosure confirmation creates/updates a per-repository portal branch
 and PR using local Git/gh credentials. HTTPS Git calls delegate to the existing
@@ -164,7 +175,7 @@ and PR using local Git/gh credentials. HTTPS Git calls delegate to the existing
 or token-bearing arguments/remotes. Git failures name the allowlisted operation
 without exposing arguments/output. The server rechecks the preview, runs the
 unchanged portal's `pnpm validate`, rechecks source identity/visibility and portal
-main, and stages only `datasets.json`. Preview and changed submission prepare
+main, and stages only `datasets.json` plus a validated released bucket summary when present. Preview and changed submission prepare
 dependencies on verified portal main with a frozen pnpm install, disabling
 lifecycle scripts and pnpmfile hooks. Portal pnpm subprocesses omit the inherited
 Steward `NODE_ENV`, so development/production server mode cannot alter portal

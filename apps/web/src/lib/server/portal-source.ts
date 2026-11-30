@@ -3,11 +3,12 @@ import { metadataObject, readMetadataObject } from '../metadata-json.ts';
 import { command, type Command, portalGit, PortalError } from './portal-checkout.ts';
 import type { PushedSource } from './portal-proposal.ts';
 import type { PortalSourceDifference } from '../portal.ts';
+import { readReleasedBucketFile } from './portal-buckets.ts';
 
 export class PortalSourceMismatch extends PortalError {
   readonly source: PortalSourceDifference;
   constructor(source: PortalSourceDifference) {
-    super('Saved metadata differs from the pushed branch. Use Commit & push in Metadata, then preview again.');
+    super('Saved metadata differs from the pushed branch. Use Publish to GitHub in Metadata, then preview again.');
     this.source = source;
   }
 }
@@ -29,7 +30,7 @@ export async function readPushedSource(directory: string, saved: string, run: Co
   const repo = await api('');
   if (typeof repo.full_name !== 'string' || repo.full_name.toLowerCase() !== repository.toLowerCase() || !Number.isSafeInteger(repo.id) || (repo.id as number) <= 0 || typeof repo.private !== 'boolean') throw new PortalError('Could not verify the source repository identity.');
   const ref = await api(`/git/ref/heads/${encodeURIComponent(branch)}`);
-  if (ref.ref !== `refs/heads/${branch}` || !metadataObject(ref.object) || ref.object.type !== 'commit' || typeof ref.object.sha !== 'string' || !/^[a-f0-9]{40}$/.test(ref.object.sha)) throw new PortalError('Could not verify the pushed branch. Commit and push the metadata manually.');
+  if (ref.ref !== `refs/heads/${branch}` || !metadataObject(ref.object) || ref.object.type !== 'commit' || typeof ref.object.sha !== 'string' || !/^[a-f0-9]{40}$/.test(ref.object.sha)) throw new PortalError('Could not verify the pushed branch. Publish the saved metadata to GitHub before submitting.');
   const sha = ref.object.sha;
   const commit = await api(`/git/commits/${sha}`);
   if (commit.sha !== sha || !metadataObject(commit.tree) || typeof commit.tree.sha !== 'string' || !/^[a-f0-9]{40}$/.test(commit.tree.sha)) throw new PortalError('Could not verify the metadata commit.');
@@ -42,5 +43,7 @@ export async function readPushedSource(directory: string, saved: string, run: Co
   const metadata = readMetadataObject(text);
   const savedMetadata = readMetadataObject(saved);
   if (!isDeepStrictEqual(savedMetadata, metadata)) throw new PortalSourceMismatch({ repository: repo.full_name, branch, sha, saved: savedMetadata, pushed: metadata });
-  return { repository: repo.full_name, id: repo.id as number, private: repo.private, sha, branch, metadata };
+  const bucketFile = await readReleasedBucketFile(repository, run);
+  return { repository: repo.full_name, id: repo.id as number, private: repo.private, sha, branch, metadata,
+    ...(bucketFile ? { bucketFile } : {}) };
 }

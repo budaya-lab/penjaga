@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catalogueProposal } from '../src/lib/server/portal-proposal.ts';
+import { catalogueProposal, proposalOwnsBucketResource } from '../src/lib/server/portal-proposal.ts';
 import { portalEntryDiff } from '../src/lib/portal-diff.ts';
 
 import { metadata, source } from './fixtures/portal.ts';
@@ -71,6 +71,39 @@ test('resource array order remains a meaningful catalogue change', () => {
   const plan = catalogueProposal(catalogue, { ...original, metadata: { ...original.metadata, resources: [...resources].reverse() } });
   assert.equal(plan.changed, true);
   assert.deepEqual((plan.after.resources as { name: string }[]).map((resource) => resource.name), ['extra', 'input']);
+});
+
+test('recognizes only a matching public bucket resource in an existing proposal', () => {
+  const catalogue = JSON.stringify([{ namespace: 'example', slug: 'ds-example', resources: [
+    { name: 'buckets', path: 'buckets/example/ds-example.csv', access: 'public' },
+  ] }]);
+  assert.equal(proposalOwnsBucketResource(catalogue, 'example', 'ds-example', 'buckets/example/ds-example.csv'), true);
+  assert.equal(proposalOwnsBucketResource(catalogue, 'other', 'ds-example', 'buckets/example/ds-example.csv'), false);
+  assert.equal(proposalOwnsBucketResource(catalogue, 'example', 'ds-example', 'buckets/other/ds-example.csv'), false);
+  assert.equal(proposalOwnsBucketResource(JSON.stringify([{ namespace: 'example', slug: 'ds-example', resources: [
+    { name: 'buckets', path: 'buckets/example/ds-example.csv', access: 'restricted' },
+  ] }]), 'example', 'ds-example', 'buckets/example/ds-example.csv'), false);
+  assert.throws(() => proposalOwnsBucketResource('{bad', 'example', 'ds-example', 'buckets/example/ds-example.csv'), /catalogue is invalid/);
+});
+
+test('adds a validated release bucket as a public local resource for restricted datasets', () => {
+  const bytes = Buffer.from('kind,count\n001,0\nA,2\n');
+  const bucketFile = { bytes, ref: 'v1.2.0', sha: 'a'.repeat(40), digest: 'b'.repeat(64),
+    labelColumn: 'kind', valueColumn: 'count', total: 2, rows: [{ label: '001', value: 0 }, { label: 'A', value: 2 }] };
+  const plan = catalogueProposal('[]', { ...source, bucketFile });
+  assert.deepEqual(plan.after.resources, [
+    { name: 'input', title: 'Input', path: 'input.csv', format: 'csv', access: 'restricted', count: 0 },
+    { name: 'buckets', title: 'Public bucket summary', path: 'buckets/example/ds-example.csv', format: 'csv' },
+  ]);
+  assert.equal(plan.bucketFile?.path, 'public/data/buckets/example/ds-example.csv');
+  assert.deepEqual(plan.bucketFile?.bytes, bytes);
+  assert.ok(plan.warnings.some((warning) => warning.includes('labels and counts will be public')));
+  const declared = { ...source, metadata: { ...metadata, resources: [...metadata.resources,
+    { name: 'buckets', title: 'Bucket summary', path: 'buckets.csv', format: 'csv' }] }, bucketFile };
+  const declaredPlan = catalogueProposal('[]', declared);
+  assert.equal((declaredPlan.after.resources as { name: string }[]).filter((resource) => resource.name === 'buckets').length, 1);
+  assert.equal((declaredPlan.after.resources as { name: string; path: string }[]).find((resource) => resource.name === 'buckets')?.path,
+    'buckets/example/ds-example.csv');
 });
 
 test('adds a draft metadata-only record without inventing totals, dates or parents', () => {
@@ -155,7 +188,7 @@ test('refuses unsafe source links instead of exposing them in a proposal', () =>
   }
 });
 
-test('resource membership and order come only from the dataset, including an explicitly listed buckets resource', () => {
+test('keeps an existing bucket resource when a declared replacement is unavailable from a release', () => {
   const old = { ...catalogueProposal('[]', source).after, resources: [
     { name: 'buckets', path: 'portal-summary.csv', format: 'csv' },
     { name: 'stale', path: 'stale.csv', format: 'csv', count: 999 },
@@ -166,7 +199,8 @@ test('resource membership and order come only from the dataset, including an exp
     { name: 'first', title: 'First', path: 'first.csv', format: 'csv' },
   ];
   const plan = catalogueProposal(JSON.stringify([old]), { ...source, metadata: { ...metadata, resources: currentResources } });
-  assert.deepEqual(plan.after.resources, currentResources.map((resource) => ({ ...resource, access: 'restricted' })));
+  assert.deepEqual(plan.after.resources, [old.resources[0],
+    { ...currentResources[0], access: 'restricted' }, { ...currentResources[2], access: 'restricted' }]);
 });
 
 test('public resources replace stale metadata but retain the explicit public bucket exception', () => {
