@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.5.0](https://github.com/budaya-lab/penjaga/compare/v3.4.0...v3.5.0) (2026-11-30)
+
+
+### Features
+
+* **portal:** include verified bucket summaries in proposals ([3906ddc](https://github.com/budaya-lab/penjaga/commit/3906ddcf15c77b56c160d92c64912f9ac5b2e19d))
+* **portal:** include verified bucket summaries in proposals ([3d79aad](https://github.com/budaya-lab/penjaga/commit/3d79aadf3ca84763214ffbc9b8db7f5a0637c9b3))
+
 ## [3.4.0](https://github.com/budaya-lab/penjaga/compare/v3.3.0...v3.4.0) (2026-11-27)
 
 
