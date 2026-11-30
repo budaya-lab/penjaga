@@ -3,9 +3,10 @@ import { validateMetadata } from '@penjaga/validator';
 import policy from '@penjaga/validator/policy' with { type: 'json' };
 import { metadataObject } from '../metadata-json.ts';
 import { preservePortalFieldOrder } from '../portal-diff.ts';
+import type { ReleasedBucketFile } from './portal-buckets.ts';
 import { PortalError } from './portal-checkout.ts';
 
-export type PushedSource = { repository: string; id: number; private: boolean; sha: string; branch: string; metadata: Record<string, unknown> };
+export type PushedSource = { repository: string; id: number; private: boolean; sha: string; branch: string; metadata: Record<string, unknown>; bucketFile?: ReleasedBucketFile };
 type Entry = Record<string, unknown>;
 type Resource = { name: string; path: string; format: string; title?: string; count?: number; access?: 'restricted' | 'public' };
 const sensitive = /\b(?:token|password|secret|api[_ -]?key)\b|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}/i;
@@ -26,6 +27,17 @@ function resources(value: unknown): Resource[] {
   return value as Resource[];
 }
 
+export function proposalOwnsBucketResource(catalogue: string, namespace: unknown, slug: unknown, path: string): boolean {
+  let parsed: unknown;
+  try { parsed = JSON.parse(catalogue); } catch (cause) { throw new PortalError('The existing proposal catalogue is invalid.', { cause }); }
+  if (!Array.isArray(parsed) || !parsed.every(metadataObject)) throw new PortalError('The existing proposal catalogue is invalid.');
+  const matches = parsed.filter((entry) => entry.namespace === namespace && entry.slug === slug);
+  if (matches.length > 1) throw new PortalError('The existing proposal has ambiguous dataset identity.');
+  const resources = matches[0]?.resources;
+  return Array.isArray(resources) && resources.some((resource) => metadataObject(resource)
+    && resource.name === 'buckets' && resource.path === path && resource.access !== 'restricted');
+}
+
 export function catalogueProposal(catalogue: string, source: PushedSource) {
   if (Buffer.byteLength(catalogue) > 10_000_000) throw new PortalError('Portal catalogue exceeds the 10 MB limit.');
   const parsed: unknown = JSON.parse(catalogue);
@@ -40,10 +52,20 @@ export function catalogueProposal(catalogue: string, source: PushedSource) {
   const [account] = source.repository.split('/');
   const access = source.private ? 'restricted' : 'public';
   const oldResources = resources(before?.resources);
-  const listed = (data.resources as Record<string, unknown>[]).map((resource): Resource => {
+  const namespace = before?.namespace ?? account.toLowerCase();
+  const bucketResource: Resource | undefined = source.bucketFile ? {
+    name: 'buckets', title: 'Public bucket summary', path: `buckets/${namespace}/${slug}.csv`, format: 'csv',
+  } : undefined;
+  if (bucketResource && (typeof namespace !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(namespace) || !/^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/.test(slug)))
+    throw new PortalError('Dataset identity cannot be used for a public bucket path.');
+  const listed = (data.resources as Record<string, unknown>[]).flatMap((resource): Resource[] => {
     const name = text(resource.name, 160);
     const title = text(resource.title, 160);
     const path = resource.path;
+    if (name === 'buckets') {
+      if (path !== 'buckets.csv' || resource.format !== 'csv') throw new PortalError('A buckets resource must refer to the root buckets.csv file in CSV format.');
+      return bucketResource ? [bucketResource] : [];
+    }
     if (typeof path !== 'string' || !path || path.startsWith('/') || /[\\?#%]/.test(path) || Array.from(path).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) || path.startsWith('~') || path.replace(/\/$/, '').split('/').some((part) => !part || part.startsWith('.')) || sensitive.test(path) || path.includes(':'))
       throw new PortalError('Resource paths need public-safe relative metadata references.');
     const format = resource.format === undefined || resource.format === 'dir' ? 'directory' : resource.format;
@@ -51,19 +73,24 @@ export function catalogueProposal(catalogue: string, source: PushedSource) {
     if (resource.count !== undefined && (!Number.isSafeInteger(resource.count) || (resource.count as number) < 0)) throw new PortalError('Resource counts must be supplied non-negative safe integers.');
     const count = resource.count === undefined ? {} : { count: resource.count as number };
     if (format !== 'directory' && path.endsWith('/')) throw new PortalError('Only directory resources may use paths ending in a slash.');
-    if (source.private) return { name, title, path: format === 'directory' && !path.endsWith('/') ? path + '/' : path, format, access: 'restricted', ...count };
+    if (source.private) return [{ name, title, path: format === 'directory' && !path.endsWith('/') ? path + '/' : path, format, access: 'restricted', ...count }];
     // Keep reviewed release links. New download mappings require a separate release review.
     const old = oldResources.find((item) => item.name === name && item.format === format && item.access !== 'restricted');
     const prefix = `https://github.com/${source.repository}/releases/download/`;
     if (!old?.path.startsWith(prefix) || !old.path.endsWith(`/${path.split('/').map(encodeURIComponent).join('/')}`))
       throw new PortalError('New or changed public downloads need a reviewed release mapping. No download URL was inferred.');
-    return { name, title, path: old.path, format, access: 'public', ...count };
+    return [{ name, title, path: old.path, format, access: 'public', ...count }];
   });
+  if (bucketResource && !listed.some((item) => item.name === 'buckets')) {
+    const previousBucket = oldResources.find((resource) => resource.name === 'buckets' && resource.access !== 'restricted');
+    const index = previousBucket ? oldResources.indexOf(previousBucket) : listed.length;
+    listed.splice(Math.min(index, listed.length), 0, bucketResource);
+  }
   if (new Set(listed.map((item) => item.name)).size !== listed.length) throw new PortalError('Resource identities are ambiguous.');
   const summaries = oldResources.filter((resource) => resource.name === 'buckets' && resource.access !== 'restricted'
     && !listed.some((item) => item.name === resource.name));
   if (summaries.length > 1) throw new PortalError('Multiple public bucket summaries need manual catalogue review.');
-  // Keep the portal-only summary in its existing slot, not at the end of the dataset list.
+  // Keep retained public summaries in their existing catalogue slot.
   for (const summary of summaries) listed.splice(oldResources.indexOf(summary), 0, summary);
   const licenses = data.licenses === undefined ? undefined : (data.licenses as Record<string, unknown>[]).map((license) => {
     const name = text(license.name, 80);
@@ -107,7 +134,11 @@ export function catalogueProposal(catalogue: string, source: PushedSource) {
   const changed = !isDeepStrictEqual(before, ordered);
   return { action: before ? 'update' as const : 'add' as const, before, after: ordered, changed,
     text: changed ? JSON.stringify(entries, null, 2) + '\n' : catalogue, branch: `chore/portal-${source.id}`,
-    warnings: ['Resources follow the dataset list and order; any retained public bucket summary keeps its existing catalogue slot. Bucket summary files are retained, not refreshed. Other portal-only resource entries are removed; no resource files are copied or deleted. Public downloads require a reviewed release mapping.',
+    bucketFile: source.bucketFile ? { ...source.bucketFile, resourcePath: bucketResource!.path, path: `public/data/${bucketResource!.path}`,
+      managed: oldResources.some((resource) => resource.name === 'buckets' && resource.path === bucketResource!.path && resource.access !== 'restricted') } : undefined,
+    warnings: ['Resources follow the dataset list and order; retained public bucket summaries keep their catalogue slot. Other portal-only listings are removed; ordinary resource files are never copied or deleted. Public downloads require a reviewed release mapping.',
+      ...(source.bucketFile ? [`Validated buckets.csv from release ${source.bucketFile.ref} will be included at ${bucketResource!.path}; its labels and counts will be public, including for restricted datasets.`] : []),
+      ...((data.resources as Record<string, unknown>[]).some((resource) => resource.name === 'buckets') && !source.bucketFile ? ['A declared buckets.csv is not available from a suitable release; no bucket file will be included.'] : []),
       ...(before && (before.access !== access || !isDeepStrictEqual(before.resources, after.resources)) ? ['Access or resource listings change. Review their public disclosure.'] : [])],
   };
 }

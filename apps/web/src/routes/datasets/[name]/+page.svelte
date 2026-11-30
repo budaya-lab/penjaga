@@ -140,7 +140,7 @@
     {#if baseline}
         {#key baseline.name}
             <div hidden={view !== "metadata"}>
-                <DatasetPanel title="Metadata" description="Edit locally, then save your changes. Commit & push and portal review are separate actions.">
+                <DatasetPanel title="Metadata" description="Edit locally, then save your changes. Publishing to GitHub and submitting to the portal are separate actions.">
                 {#if draft}
                     <MetadataForm
                         {...baseline.overview}

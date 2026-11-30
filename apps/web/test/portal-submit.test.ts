@@ -100,6 +100,55 @@ test('preview sets up dependencies without catalogue edits; confirmation validat
   assert.equal((await f.git(['status', '--porcelain'], f.clone)).trim(), '');
 });
 
+test('confirmed portal submission adds the verified public bucket file and catalogue resource', async (t) => {
+  const f = await fixture(t);
+  const bucketBytes = Buffer.from('kind,count\n001,0\nA,2\n');
+  const bucketSource = { ...source, bucketFile: { bytes: bucketBytes, ref: 'v1.2.0', digest: 'b'.repeat(64),
+    labelColumn: 'kind', valueColumn: 'count', total: 2, rows: [{ label: '001', value: 0 }, { label: 'A', value: 2 }] } };
+  const dependencies = { ...f.dependencies, readSource: async () => bucketSource };
+  const preview = await portalOperation(f.datasets, 'ds-example', f.clone, { action: 'preview' }, dependencies);
+  assert.equal(preview.status, 'preview');
+  if (preview.status !== 'preview') throw new Error('Expected preview');
+  assert.deepEqual(preview.preview.bucketSummary, { path: 'buckets/example/ds-example.csv', release: 'v1.2.0', labelColumn: 'kind',
+    valueColumn: 'count', total: 2, rows: [{ label: '001', value: 0 }, { label: 'A', value: 2 }] });
+  assert.ok(preview.preview.warnings.some((warning) => warning.includes('labels and counts will be public')));
+  const result = await portalOperation(f.datasets, 'ds-example', f.clone,
+    { action: 'submit', confirmed: true, revision: preview.preview.revision }, dependencies);
+  assert.equal(result.status, 'submitted');
+  assert.deepEqual(JSON.parse(await fs.readFile(join(f.clone, 'datasets.json'), 'utf8'))[0].resources.at(-1), {
+    name: 'buckets', title: 'Public bucket summary', path: 'buckets/example/ds-example.csv', format: 'csv',
+  });
+  assert.deepEqual(await fs.readFile(join(f.clone, 'public/data/buckets/example/ds-example.csv')), bucketBytes);
+  assert.equal((await f.git(['diff', '--name-only', 'main...chore/portal-42'])).trim(),
+    'datasets.json\npublic/data/buckets/example/ds-example.csv');
+  assert.equal(await fs.readFile(join(f.clone, 'public/data/untouched.csv'), 'utf8'), 'original,count\nexample,1\n');
+});
+
+test('submits a CSV-only bucket update without changing catalogue metadata', async (t) => {
+  const f = await fixture(t);
+  const bytes = Buffer.from('kind,count\nA,2\n');
+  const bucketSource = { ...source, bucketFile: { bytes, ref: 'v1.2.0', digest: 'b'.repeat(64),
+    labelColumn: 'kind', valueColumn: 'count', total: 1, rows: [{ label: 'A', value: 2 }] } };
+  const path = 'public/data/buckets/example/ds-example.csv';
+  const catalogue = catalogueProposal('[]', bucketSource).text;
+  await fs.mkdir(join(f.upstream, 'public/data/buckets/example'), { recursive: true });
+  await fs.writeFile(join(f.upstream, path), 'kind,count\nA,1\n');
+  await fs.writeFile(join(f.upstream, 'datasets.json'), catalogue);
+  await f.git(['add', 'datasets.json', path]);
+  await f.git(['commit', '-m', 'Existing public bucket summary']);
+  const dependencies = { ...f.dependencies, readSource: async () => bucketSource };
+  const preview = await portalOperation(f.datasets, 'ds-example', f.clone, { action: 'preview' }, dependencies);
+  if (preview.status !== 'preview') throw new Error('Expected preview');
+  assert.deepEqual(preview.preview.before, preview.preview.after);
+  assert.equal(preview.preview.changed, true);
+  const result = await portalOperation(f.datasets, 'ds-example', f.clone,
+    { action: 'submit', confirmed: true, revision: preview.preview.revision }, dependencies);
+  assert.equal(result.status, 'submitted');
+  assert.equal(await fs.readFile(join(f.clone, 'datasets.json'), 'utf8'), catalogue);
+  assert.deepEqual(await fs.readFile(join(f.clone, path)), bytes);
+  assert.equal((await f.git(['diff', '--name-only', 'main...chore/portal-42'])).trim(), path);
+});
+
 test('changed portal main or source SHA requires another preview before any write or push', async (t) => {
   const f = await fixture(t);
   const result = await portalOperation(f.datasets, 'ds-example', f.clone, { action: 'preview' }, f.dependencies);

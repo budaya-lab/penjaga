@@ -239,15 +239,23 @@ data links. Source metadata checks must pass, even though local Save allows
 incomplete work.
 
 Portal resources follow the dataset's `resources` array and order, with one
-explicit exception: retain an existing public `buckets` summary even when the
-dataset does not declare it. This keeps the chart/download available. Other
-portal-only resources are removed. A declared `buckets` resource takes precedence
-so the entry is never duplicated. Existing summary bytes are not refreshed. Supplied titles/formats/counts replace old values; omitted
-counts are removed. No resource files are copied, refreshed or deleted.
-Restricted paths remain metadata-only, with the portal's directory-path syntax.
-Public resources retain only existing reviewed release URLs; new or changed
-public download mappings are blocked rather than guessed. Portal format/path
-rules still apply.
+explicit exception: a validated root `buckets.csv` from the latest suitable
+SemVer release reachable from `main` is included even when the dataset does not
+declare it. A declared `buckets` resource must use `path: buckets.csv` and
+`format: csv`; it is never duplicated. The summary is copied to
+`public/data/buckets/<namespace>/<slug>.csv` and referenced as
+`buckets/<namespace>/<slug>.csv`. The preview shows its release and up to 100
+rows; the full CSV is included in the PR. Labels and counts are public, including
+for restricted datasets, so review them before confirming. Existing mapped
+summary files may be refreshed from a newer suitable release. Other
+portal-only resources are removed. Ordinary resource files are never copied,
+refreshed or deleted. Restricted paths remain metadata-only, with the portal's
+directory-path syntax. Public resources retain only existing reviewed release
+URLs; new or changed public download mappings are blocked rather than guessed.
+Portal format/path rules still apply. The current portal also requires the
+second CSV header to be `count`, with non-negative safe-integer counts written
+using decimal digits only. Incompatible summaries stop the preview before any
+proposal edits. Flexible headers and numeric values remain supported locally.
 
 The confirmation is tied to the previewed source and portal base. Changed inputs
 require another preview. Validation or write failures leave recoverable edits in
@@ -266,9 +274,11 @@ rewrite or bypass portal tests. Run `pnpm validate` in the clone to inspect deta
 
 Submission never clones/fetches source histories, reads ordinary resource bytes
 or file patches, executes dataset scripts, changes source Git state, or updates
-source metadata/README files. It reads only the fixed descriptor and bounded Git
-metadata. Credentials stay server-side. Continue to run this single-user tool on
-loopback only. Portal code remains unchanged; superseded portal PR #49 is not used.
+source metadata/README files. It reads the fixed descriptor and bounded Git
+metadata, plus only the root `buckets.csv` blob from a verified release. Release
+verification uses metadata-only GraphQL selections for comparison status and
+commit/tree IDs, not REST commit/compare responses containing file patches.
+Credentials stay server-side. Continue to run this single-user tool on loopback only. Portal code remains unchanged; superseded portal PR #49 is not used.
 
 ## Run locally
 
