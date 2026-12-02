@@ -6,12 +6,38 @@ export type ResourceFields = { name: string | null; path: string | null; title: 
 export type ResourceModel = { rows: ResourceFields[]; options: ResourceOption[]; required: string[]; message: string };
 export const MAX_RESOURCE_ROWS = 200;
 
+/** Compare root suggestions with draft paths; a directory entry covers its contents. */
+export function unlistedResources(paths: (string | null)[], options: ResourceOption[]): ResourceOption[] {
+  const listed = new Set(paths.map((path) => path?.replace(/\/$/, '')));
+  return options.filter((option) => !listed.has(option.path));
+}
+
 export function resourceDefaults(path: string, kind: ResourceOption['kind'] = 'file'): { name: string; format: string } {
   const basename = path.replace(/\/$/, '').split('/').at(-1) ?? '';
   const dot = basename.lastIndexOf('.');
   return kind === 'directory' || dot <= 0
     ? { name: basename, format: '' }
     : { name: basename.slice(0, dot), format: basename.slice(dot + 1).toLowerCase() };
+}
+
+/** Preview a root entry without inferring a title or accepting it into the draft. */
+export function resourceCandidate(option: ResourceOption): ResourceFields {
+  return { ...resourceDefaults(option.path, option.kind), title: '',
+    path: option.path + (option.kind === 'directory' ? '/' : '') };
+}
+
+/** Keep known removals, including nested paths; discover only supplied root options. */
+export function availableResources(rows: { id: number; fields: ResourceFields; removed?: boolean }[], options: ResourceOption[]) {
+  const removed = rows.filter((row) => row.removed && row.fields.path?.trim())
+    .map(({ id, fields }) => ({ key: id, id, fields }));
+  const discovered = unlistedResources(rows.map((row) => row.fields.path), options)
+    .map((option) => ({ key: option.path, id: undefined, fields: resourceCandidate(option) }));
+  return [...removed, ...discovered];
+}
+
+/** App-only issues; these do not participate in Save or publication gates. */
+export function resourceListingIssues(available: ReturnType<typeof availableResources>): string[] {
+  return available.map(({ fields }) => `Not listed in resources: ${fields.path}`);
 }
 
 export function resourceKind(path: string | null, options: ResourceOption[]): ResourceOption['kind'] | undefined {

@@ -200,6 +200,21 @@ single-link files and identity checks. These checks detect ordinary races but
 are not a sandbox against hostile concurrent filesystem changes.
 
 Resource path suggestions list safe root entries without reading their contents.
+The Resources form compares these suggestions with its current row paths and
+shows unlisted entries as read-only candidates below the added rows. It accepts
+directory paths with or without a trailing slash and does not enumerate children.
+New candidates have path-based Name/Format defaults and no inferred Title.
+Removed rows remain in page memory, including explicitly listed nested/excluded
+paths. Resource row identities retain their latest full metadata in MetadataDraft
+so re-adding restores supplied counts and unexposed properties too. Retained rows
+are absent from serialized JSON until Add; this history is not persisted across
+reloads. Available entries generate app-only, nonblocking issues in the Metadata
+Issues count/list. Resource edits update these alongside the rows, without new
+filesystem reads. Only shared draft issues feed the publish gate; unlisted-resource
+issues affect neither Save nor Publish to GitHub. Only Add returns a candidate to
+the editable rows/JSON draft and enables live counting. Adding respects the
+200-active-row limit. Listing/form errors suppress new discoveries, not known
+removals.
 A separate GET endpoint counts a selected resource on demand. It refuses unsafe
 paths, links and special files, and returns totals/status only. CSV/TSV, JSON,
 JSONL and directory counts have byte, entry, depth, concurrency and time limits.

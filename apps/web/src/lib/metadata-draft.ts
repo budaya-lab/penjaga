@@ -60,7 +60,7 @@ function editKeywords(value: unknown, changes: KeywordEdits): unknown[] {
   return words;
 }
 
-// One working object. Row references only connect the existing form's stable IDs to its objects.
+// One working object. Stable row references also retain removed resources for session restoration.
 export class MetadataDraft {
   private data: Record<string, unknown>;
   private initial: string;
@@ -99,7 +99,8 @@ export class MetadataDraft {
       if (!entries || editableArray(next[key], !entries.length, key) === null) continue;
       const result = editRows(entries, rows[key]);
       if (next[key] !== undefined || result.items.length) next[key] = result.items;
-      rows[key] = result.references;
+      // Keep removed resource identities in this session so Add restores all metadata.
+      rows[key] = key === 'resources' ? new Map([...rows[key], ...result.references]) : result.references;
     }
     if (changes.licenses) {
       const current = editableArray(next.licenses, !changes.licenses.length, 'Licenses');

@@ -53,8 +53,29 @@ extra tags. Sources accept a safe relative path or a fully qualified HTTP(S) URL
 URLs are never fetched. Licenses allow custom names with common SPDX suggestions.
 Contributors map Name to Data Package `title` and support optional Roles.
 
-Resources allow local row edits and safe root-path suggestions. Choosing a path
-also fills and synchronizes its generated Name and Format, while preserving manual
+Resources allow local row edits and safe root-path suggestions. Below the added
+rows, **Available resources** shows read-only candidate rows for
+unlisted root files/folders. New discoveries preview Name, Path and Format with
+a blank Title. Removed rows remain available in the current page session, even
+for nested or excluded paths that were explicitly listed. Re-adding one restores
+its latest fields, supplied count and other metadata. Retaining removed rows
+requires no filesystem reads. Reload discards this removal history. **Add** puts a candidate in
+the editable resource list and JSON draft, then focuses Title. Each available
+entry appears in Metadata's Issues count and list as a nonblocking unlisted-resource
+issue. Add clears that listing issue; removing a row adds it back. These issues
+do not block Save or Publish to GitHub. Shared metadata checks and existing
+publication gates are unchanged. Candidates stay outside the JSON draft and are
+not counted until added. Both Add controls respect the 200-active-row form limit.
+The list updates as paths or rows change. A listed folder covers its contents;
+listing individual nested files does not cover their parent folder. This reuses
+the bounded root listing without reading file contents or changing shared checks
+or Save. Existing hidden/template/link exclusions still apply. Package scaffolding
+(`AGENTS.md`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`,
+`release-please-config.json` and `tsconfig.json`) and the default `docs/` folder
+are excluded; `scripts/` remains available for description. Reload to see
+filesystem changes. Listing/form errors suppress new discoveries, but supported
+removed rows remain available from memory; the existing message explains errors.
+Choosing a path also fills and synchronizes its generated Name and Format, while preserving manual
 overrides. The path extension selects the live counter, even when Format is
 overridden. Unsupported formats are marked “Not countable”; read and safety
 failures are not reported as zero. Live counts never enter the metadata draft.

@@ -893,7 +893,12 @@ for (const mode of ['dev', 'built'] as const) {
       assert.ok(button, label); assert.match(button[0], /\bdisabled(?:[=\s>])/);
     }
     assert.match(html, /Reload file/);
-    assert.equal([...html.matchAll(/<(?:input|textarea)\b/g)].length, 10);
+    const controls = [...html.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map(([element]) => element);
+    const previews = controls.filter((element) => /\sreadonly(?:[=\s/>])/.test(element));
+    assert.equal(controls.length - previews.length, 10, 'candidates add no editable form controls');
+    assert.equal(previews.length, 4, 'the unlisted file has four read-only preview fields');
+    assert.match(html, /Available resources/);
+    assert.match(html, /aria-label="Add resource input.csv"/);
     for (const [id, message] of [['tasks', 'Tasks are required.'], ['projects', 'Projects are required.'], ['stage', 'Stage is required.']]) {
       const control = html.match(new RegExp(`<(?:input|select)\\b(?=[^>]*id="metadata-${id}")[^>]*>`))?.[0];
       assert.ok(control); assert.match(control, /\srequired(?:[\s=>])/);

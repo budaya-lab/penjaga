@@ -17,7 +17,7 @@
     import { type DraftChanges, draftIssues } from "$lib/draft-checks.ts";
     import { MetadataDraft, MetadataDraftError } from "$lib/metadata-draft.ts";
     import type { LicenseModel } from "$lib/license-fields.ts";
-    import type { ResourceModel } from "$lib/resource-fields.ts";
+    import { availableResources, resourceListingIssues, type ResourceModel } from "$lib/resource-fields.ts";
     import type { SourceModel } from "$lib/source-fields.ts";
 
     let {
@@ -71,6 +71,11 @@
         ondraft: (datasetId: string, error: string) => void;
     } = $props();
     let checkState = $derived<CheckState>({ pending: false, issues });
+    let resourceIssues = $derived(resourceListingIssues(availableResources(
+        resourceModel.rows.map((fields, id) => ({ id, fields })),
+        resourceModel.message ? [] : resourceModel.options,
+    )));
+    let issueCount = $derived(checkState.issues.length + resourceIssues.length);
     let dateError = "";
     let pendingDate = false;
     const failedFields: Record<string, string> = {};
@@ -169,7 +174,7 @@
         <Button href="#metadata-validation" variant="ghost" size="sm"
             >Issues ({checkState.pending
                 ? "…"
-                : checkState.issues.length})</Button
+                : issueCount})</Button
         >
     </nav>
     <p class="text-xs text-muted-foreground">Fields marked * are required.</p>
@@ -272,7 +277,10 @@
         <MetadataResources
             model={resourceModel}
             countUrl={resourceCountUrl}
-            onedit={(resources) => edit({ resources })}
+            onedit={(resources, listingIssues) => {
+                resourceIssues = listingIssues;
+                edit({ resources });
+            }}
         />
         <MetadataContributors
             model={contributorModel}
@@ -299,13 +307,20 @@
         </p>
         <p role="status" aria-live="polite" class="text-muted-foreground">
             {#if checkState.pending}Checking…
-            {:else if checkState.issues.length}Metadata checks found issues ({checkState
-                    .issues.length})
+            {:else if issueCount}Metadata checks found issues ({issueCount})
             {:else}Metadata checks passed.{/if}
         </p>
         {#if !checkState.pending && checkState.issues.length}
             <ul class="list-disc py-2 pl-5 wrap-anywhere">
                 {#each checkState.issues as issue, index (`${index}:${issue}`)}
+                    <li>{issue}</li>
+                {/each}
+            </ul>
+        {/if}
+        {#if resourceIssues.length}
+            <p class="mt-2 text-xs text-muted-foreground">Unlisted resource issues do not block Save or Publish to GitHub.</p>
+            <ul class="list-disc py-2 pl-5 wrap-anywhere">
+                {#each resourceIssues as issue, index (`${index}:${issue}`)}
                     <li>{issue}</li>
                 {/each}
             </ul>

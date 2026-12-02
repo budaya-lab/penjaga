@@ -8,7 +8,10 @@ import { countResourceText } from './resource-count.ts';
 export const MAX_RESOURCE_BYTES = 8 * 1024 * 1024;
 const MAX_ENTRIES = 10000;
 const MAX_DEPTH = 32;
-const TEMPLATE_FILES = new Set(['README.md', 'datapackage.json', 'dataset.config.json', 'buckets.csv', 'LICENSE', 'CITATION.cff']);
+const TEMPLATE_FILES = new Set([
+  'README.md', 'datapackage.json', 'dataset.config.json', 'buckets.csv', 'LICENSE', 'CITATION.cff',
+  'AGENTS.md', 'docs', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'release-please-config.json', 'tsconfig.json',
+]);
 export type ResourceInspection = { status: 'counted'; kind: ResourceOption['kind']; value: number; unit: 'rows' | 'items' | 'files' }
   | { status: 'unsupported'; kind: 'file'; message: string };
 

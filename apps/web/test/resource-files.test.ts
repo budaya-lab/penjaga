@@ -21,6 +21,18 @@ test('suggests only root regular files/directories, not links, hidden entries or
   assert.deepEqual(await listResourcePaths(root, 'ds-test'), [{ path: 'images.v2', kind: 'directory' }, { path: 'items.csv', kind: 'file' }]);
 });
 
+test('excludes package scaffolding and default docs but keeps scripts available for description', async (t) => {
+  const { root, directory } = await fixture(t);
+  for (const name of ['AGENTS.md', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'release-please-config.json', 'tsconfig.json']) {
+    await fs.writeFile(join(directory, name), '');
+  }
+  await fs.mkdir(join(directory, 'docs'));
+  await fs.mkdir(join(directory, 'scripts'));
+  assert.deepEqual(await listResourcePaths(root, 'ds-test'), [
+    { path: 'scripts', kind: 'directory' },
+  ]);
+});
+
 test('counts data without returning contents, handles empty files and counts nested regular files recursively', async (t) => {
   const { root, directory } = await fixture(t);
   await fs.writeFile(join(directory, 'items.csv'), 'a,b\n1,2\n3,4\n');
