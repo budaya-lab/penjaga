@@ -2,6 +2,10 @@ packages:
   - packages/*
   - apps/*
 
+# Approved security exception for GHSA-ghv9-86vm-4v8m; keep other releases age-gated.
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.2
+
 ignoreScripts: true
 allowBuilds:
   esbuild: true
