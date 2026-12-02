@@ -1,12 +1,79 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import policy from '@penjaga/validator/policy' with { type: 'json' };
-import { resourceDefaults, changeResourcePath, resourceFieldEdits, resourceFormModel, resourceDraftIssues } from '../src/lib/resource-fields.ts';
+import { resourceDefaults, changeResourcePath, resourceFieldEdits, resourceFormModel, resourceDraftIssues, unlistedResources, resourceCandidate, availableResources, resourceListingIssues } from '../src/lib/resource-fields.ts';
 import { MetadataDraft } from '../src/lib/metadata-draft.ts';
 import { draftIssues } from '../src/lib/draft-checks.ts';
 import { createResourceCounter } from '../src/lib/resource-counter.ts';
 
 const options = [{ path: 'items.csv', kind: 'file' as const }, { path: 'images.v2', kind: 'directory' as const }];
+
+test('finds unlisted root items, accepting directory paths with or without a trailing slash', () => {
+  assert.deepEqual(unlistedResources([], options), options);
+  assert.deepEqual(unlistedResources(['items.csv'], options), [options[1]]);
+  assert.deepEqual(unlistedResources(['items.csv', 'images.v2'], options), []);
+  assert.deepEqual(unlistedResources(['items.csv', 'images.v2/'], options), []);
+  assert.deepEqual(unlistedResources([null, '', '../items.csv', 'images.v2/nested.json'], options), options);
+  assert.deepEqual(unlistedResources(['items.csv'], []), []);
+});
+
+test('unlisted items follow resource path edits and row removal without mutating inputs', () => {
+  const paths = ['items.csv', 'images.v2/'];
+  const before = structuredClone(options);
+  assert.deepEqual(unlistedResources(paths, options), []);
+  paths[0] = 'other.csv';
+  assert.deepEqual(unlistedResources(paths, options), [options[0]]);
+  paths.pop();
+  assert.deepEqual(unlistedResources(paths, options), options);
+  paths.push('items.csv', 'images.v2/');
+  assert.deepEqual(unlistedResources(paths, options), []);
+  assert.deepEqual(options, before);
+});
+
+test('available resources retain removed nested and excluded entries without discovering new nested paths', () => {
+  const rows = [
+    { id: 0, fields: { name: 'all', path: 'sources/', title: 'All sources', format: '' } },
+    { id: 1, fields: { name: 'subset', path: 'sources/subset/', title: 'Selected sources', format: '' }, removed: true },
+    { id: 2, fields: { name: 'buckets', path: 'buckets.csv', title: 'Summary', format: 'csv' }, removed: true },
+    { id: 3, fields: { name: '', path: '', title: '', format: '' }, removed: true },
+  ];
+  const rootOptions = [{ path: 'sources', kind: 'directory' as const }, { path: 'input.csv', kind: 'file' as const }];
+  const before = structuredClone(rows);
+  const available = availableResources(rows, rootOptions);
+  assert.deepEqual(available, [
+    { key: 1, id: 1, fields: rows[1].fields },
+    { key: 2, id: 2, fields: rows[2].fields },
+    { key: 'input.csv', id: undefined, fields: { name: 'input', path: 'input.csv', title: '', format: 'csv' } },
+  ]);
+  assert.deepEqual(resourceListingIssues(available), [
+    'Not listed in resources: sources/subset/',
+    'Not listed in resources: buckets.csv',
+    'Not listed in resources: input.csv',
+  ]);
+  assert.deepEqual(resourceListingIssues([]), []);
+  rows[0] = { ...rows[0], removed: true };
+  const removedRoot = availableResources(rows, rootOptions);
+  assert.equal(removedRoot.filter((item) => item.fields.path === 'sources/').length, 1, 'keep the known root row, not a fresh default');
+  assert.equal(removedRoot[0].fields.title, 'All sources');
+  rows[1].removed = false;
+  assert.ok(!availableResources(rows, rootOptions).some((item) => item.id === 1));
+  assert.deepEqual(availableResources(before, []), available.slice(0, 2), 'known removals need no filesystem listing');
+});
+
+test('candidate defaults leave titles blank and enter the JSON draft only when added', () => {
+  const draft = new MetadataDraft('{"resources":[]}');
+  const file = resourceCandidate({ path: 'items.CSV', kind: 'file' });
+  const directory = resourceCandidate({ path: 'images.v2', kind: 'directory' });
+  assert.deepEqual(file, { name: 'items', path: 'items.CSV', title: '', format: 'csv' });
+  assert.deepEqual(directory, { name: 'images.v2', path: 'images.v2/', title: '', format: '' });
+  assert.deepEqual(JSON.parse(draft.text()).resources, []);
+  draft.update({ resources: [{ id: 200, fields: file }, { id: 201, fields: directory }] });
+  assert.deepEqual(JSON.parse(draft.text()).resources, [
+    { name: 'items', path: 'items.CSV', format: 'csv' },
+    { name: 'images.v2', path: 'images.v2/' },
+  ]);
+  assert.ok(draftIssues(draft.text()).includes('resource title is required'));
+});
 
 test('derives basename and final extension, leaving directory format empty', () => {
   assert.deepEqual(resourceDefaults('folder/observations.CSV'), { name: 'observations', format: 'csv' });

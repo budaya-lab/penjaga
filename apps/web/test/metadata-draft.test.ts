@@ -56,6 +56,28 @@ test('row identities retain surviving metadata across repeated removals and addi
   assert.deepEqual(read(draft).sources, [{ title: 'Final', path: 'local.csv' }]);
 });
 
+test('removed resources can be restored within the session with their latest fields and unexposed metadata', () => {
+  const resource = { name: 'subset', title: 'Subset', path: 'sources/subset/', count: 7, extra: { keep: true } };
+  const draft = new MetadataDraft(JSON.stringify({ resources: [resource] }));
+  const untouched = { name: null, title: null, path: null, format: null };
+  draft.update({ resources: [{ id: 0, fields: { ...untouched, title: 'Edited subset' } }] });
+  draft.update({ resources: [] });
+  assert.deepEqual(read(draft).resources, []);
+  draft.markSaved(draft.text());
+  draft.update({ resources: [{ id: 0, fields: untouched }] });
+  assert.deepEqual(read(draft).resources, [{ ...resource, title: 'Edited subset' }]);
+  assert.equal(draft.dirty, true);
+
+  draft.update({ resources: [{ id: 200, fields: { name: 'new', title: 'New resource', path: 'input.csv', format: 'csv' } }] });
+  draft.update({ resources: [] });
+  draft.update({ resources: [{ id: 200, fields: untouched }, { id: 0, fields: untouched }] });
+  assert.deepEqual(read(draft).resources, [
+    { name: 'new', title: 'New resource', path: 'input.csv', format: 'csv' },
+    { ...resource, title: 'Edited subset' },
+  ]);
+  assert.throws(() => draft.update({ resources: [{ id: 99, fields: untouched }] }), /Stale form row identity/);
+});
+
 test('duplicate license names keep the correct surviving entry and path-only neighbors', () => {
   const draft = new MetadataDraft('{"licenses":[{"name":"MIT","owner":"A"},{"path":"LICENSE"},{"name":"MIT","owner":"B"}]}');
   draft.update({ licenses: ['MIT'], licenseIds: [1] });
