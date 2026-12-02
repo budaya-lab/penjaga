@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.6.0](https://github.com/budaya-lab/penjaga/compare/v3.5.0...v3.6.0) (2026-12-02)
+
+
+### Features
+
+* **steward:** surface unlisted resources as issues ([aafe1ac](https://github.com/budaya-lab/penjaga/commit/aafe1acea2d2e00ed7550730c78ef72e2a2c4f36))
+* **steward:** surface unlisted resources as issues ([798336c](https://github.com/budaya-lab/penjaga/commit/798336c024d6083743eee9520fad0b75444ea25f))
+
+
+### Bug Fixes
+
+* **deps:** patch cross-spawn command injection ([2dbe704](https://github.com/budaya-lab/penjaga/commit/2dbe7040e78be9be3ec3a1bd03701ad0ca73f44e))
+
 ## [3.5.0](https://github.com/budaya-lab/penjaga/compare/v3.4.0...v3.5.0) (2026-11-30)
 
 
