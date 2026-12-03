@@ -5,12 +5,14 @@ Penjaga provides shared dataset validation and a local Dataset Steward. The
 writing files. The [Steward app](apps/web/README.md) lists datasets, renders their
 READMEs and lets you edit, preview and save metadata locally. Save regenerates the
 README when metadata checks pass, keeping human notes and existing resource
-counts. An explicit Commit & push action publishes saved metadata/generated
-README changes on the current dataset feature branch, with an editable message.
+counts. Explicit Publish to GitHub sends all tracked changes and nonignored new
+files. First publication creates a chosen owner's private repository on `main`;
+existing repositories use app-managed branches and PRs.
 The web app can also prepare catalogue-data PRs through a dedicated local
 portal clone, using pushed metadata and explicit public-disclosure confirmation.
-See [portal setup](apps/web/README.md#portal-submission). Direct JSON editing and
-dataset creation are not implemented.
+See [portal setup](apps/web/README.md#portal-submission). Steward can also
+[create a local dataset](apps/web/README.md#new-dataset) from a pinned template.
+Direct JSON editing is not implemented.
 
 ## Development
 

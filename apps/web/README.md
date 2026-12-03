@@ -9,6 +9,37 @@ unpushed commits and missing upstream tracking. These read-only checks never
 fetch source history or scan research files. Unavailable Git state does not hide
 the dataset or change its metadata status. Refresh reloads both statuses.
 
+## New dataset
+
+Choose **New dataset** on the dashboard and enter the exact folder name, such as
+`ds-my-dataset`. Names use lowercase letters, numbers and single hyphens, start
+with `ds-`, and are at most 100 characters. Creation refuses existing paths,
+including empty directories and links. Success opens Metadata for the new folder
+under `DATASET_ROOT`.
+
+Steward automatically caches the fixed `budaya-lab/tpl-dataset` revision
+`4f501bf934322edf16593fb85732d5e368432a2c` at
+`~/.cache/penjaga/tpl-dataset`. First use needs Git and network access; later
+creations reuse the snapshot without fetching. No additional environment variable
+or template checkout is needed. The cache must remain outside `DATASET_ROOT`.
+Existing unmarked/linked caches are refused, not adopted or reset.
+
+The new folder keeps template tooling, workflows, documentation and ignore rules,
+but omits example data and inherited changelog/release history. Metadata starts
+with the entered name, version `0.0.0`, blank Title/Description, and empty
+Keywords/Resources. No dates, contributors, sources or licences are inferred.
+The release manifest is empty; do not run `init:dataset` again. A fresh local Git
+repository starts on `main`, without commits, tags or remotes. Template scripts
+never run and dependencies are not installed. The reviewed template README stays
+until a valid Save replaces it with the generated README.
+
+Local creation publishes nothing on GitHub. **Publish to GitHub** is a separate,
+explicit action described below; it handles first publication and PR branches.
+If creation fails
+after making the new folder, its files remain for local inspection; retry will
+not overwrite them. Template copy limits are 200 regular UTF-8 files, 1 MiB per
+file, 8 MiB total and 10 path segments; links and submodules are refused.
+
 ## Views
 
 All dataset views share one content width, section heading, description and
@@ -32,7 +63,7 @@ section layout rather than a separate card treatment.
   after Metadata is opened and survive switching between the views. **Save
   changes** writes the draft to the dataset's existing descriptor and generates
   its README when metadata checks pass. Reset remains
-  disabled; direct JSON editing and dataset creation are not implemented.
+  disabled; direct JSON editing is not implemented.
 - **datapackage.json** displays the saved JSON as escaped, syntax-highlighted text unless Metadata
   has been opened in the current page session, in which case it previews the
   synchronized draft. Normal JSON serialization may change whitespace, escapes
@@ -128,43 +159,63 @@ skip generation. Unreadable/invalid buckets or README write failures leave the
 README untouched and show a warning without undoing a successful metadata Save.
 The two files are replaced separately, not as one transaction.
 
-## Commit and push
+## Publish to GitHub
 
-The Metadata footer shows the dataset's **current Git branch** and distinguishes
-unsaved edits, saved files needing a commit, and local commits waiting to be pushed.
-**Commit & push** is disabled when nothing needs sending, while checks are pending,
-or while edits remain unsaved/invalid. Git status refreshes after Save and push;
-**Check Git** reloads it after external Git work. The status uses local tracking
-refs; the push and Portal checks separately verify GitHub's actual branch.
+The Metadata footer shows the current branch and passive, metadata-only Git
+status. **Check Git** refreshes local tracking information without scanning
+research files or contacting GitHub. A clean metadata status does not disable
+Publish: resource-only changes may still need publishing.
 
-The commit message is not a permanent form field. Click **Commit & push** to open
-a confirmation dialog listing the saved files and destination branch. Only there
-can you edit the default `chore(metadata): update dataset metadata` message in a
-textarea and confirm the push. Multiline subject/body messages are supported
-within the existing 200-character limit. If only an existing commit needs pushing, **Push changes** opens
-a confirmation without making another commit. The browser supplies dialog focus
-and Escape handling; closing is disabled while the confirmed request runs.
-Save remains local and independent. Metadata checks must pass.
+Choose **Publish to GitHub** to inspect repository-wide changes and the GitHub
+destination. Nothing is committed or pushed until you confirm. The dialog shows
+changed files and an editable `chore(dataset): update dataset files` message
+(up to 200 characters, including multiline subject/body). Save stays local;
+unsaved/unrepresentable metadata and shared metadata-check errors block Publish.
+Unlisted-resource issues do not block it.
 
-Steward commits only `datapackage.json` and a Penjaga-generated `README.md` when
-present. Handwritten READMEs and unrelated staged/unstaged files stay untouched.
-The explicit commit uses your Git identity and editable message; dataset hooks
-and metadata clean filters never run. Research files and buckets are not read,
-staged or committed by this operation.
+- **First publication:** for a Steward-created local dataset without a remote,
+  enter the GitHub username or organization that will own the repository. Steward
+  creates a **private** repository named after the dataset folder and pushes
+  `main`. It does not pre-create an unnecessary feature branch. An existing repo
+  with the chosen name is never silently adopted.
+- **Existing GitHub repository:** Steward handles a feature branch and opens or
+  updates its PR against the actual default branch. Starting on `main` or having
+  no tracking branch does not require manual setup. After a PR is merged, later
+  changes use a new app-managed branch. The dialog identifies public destinations;
+  it never changes an existing repository's visibility or pushes its default branch.
 
-The dataset must be its own Git repository, with credential-free GitHub origin
-fetch/push URLs for the same repository. GitHub access uses the existing local
-Git/gh credentials. Steward refuses main/master/the remote default branch and
-detached HEAD. It can create the current feature branch on the remote, but does
-not create local branches. It checks remote refs without fetching source history.
-If the remote advanced, reconcile it in Git; Steward never merges or force-pushes.
-Existing unpushed commits must also touch only metadata/README, so a metadata
-push cannot silently publish unrelated research changes.
+Publication includes **all tracked modifications/deletions and nonignored new
+files**, plus existing local commits. This includes resources, scripts, buckets,
+handwritten READMEs and previously staged work. You decide what belongs in the
+repository. Normal Git ignore rules apply: `.gitignore` does not remove tracked
+files or content already present in history. No sensitivity classifier or
+metadata-only publication allowlist is imposed. There is a 10,000-file limit.
 
-Commit/push requests are same-origin and bounded. Save is disabled during the
-operation, the cursor shows busy, and newer form edits remain unsaved. A failed
-push leaves the commit local; retrying reuses it rather than making duplicates.
-Portal submission remains a separate preview/confirmation step after this push.
+Use Git with `check-attr --source` support and an existing `gh` login
+with repository-creation/push/PR permissions. With a standard gh OAuth login,
+pushing the template's `.github/workflows` files also needs the `workflow` scope.
+Run `gh auth refresh -h github.com -s workflow` and complete authorization before
+first publication. If a push was already rejected, use **Retry inspection** and
+Publish after authorizing; the local commit and created private repository remain.
+The dataset must own its `.git` directory; linked
+Git directories/worktrees and detached HEAD are refused. Existing origin fetch
+and push URLs must identify the same credential-free GitHub dataset repository.
+
+The explicit operation may fetch the verified default branch to prepare the PR
+branch. It never resets, stashes, rebases, force-pushes or performs conflict merges.
+Safe fast-forwards are allowed; divergence or checkout conflicts stop with local
+work retained. If branch setup brings in different metadata, reload Metadata and
+review it before publishing. Hooks, commit signing and Git clean/smudge filters
+are not executed; attributes are checked before status, checkout and staging.
+
+Requests are same-origin and bounded. Save is disabled during confirmed
+publication. A failed push retains the local commit; **Retry inspection** checks
+the current branch/repository and reuses existing commits and PRs. A local Git
+marker identifies a newly created private remote for bootstrap retries. Ambiguous
+repository-creation failures may need inspection on GitHub before retrying; no
+remote is deleted or adopted by name. Success provides the repository or PR link.
+There is no automatic PR merge, release, dependency installation, script execution
+or portal submission.
 
 ## Portal submission
 
@@ -218,8 +269,8 @@ No login or permission change runs automatically. Steward installs the portal's
 locked dependencies inside its dedicated clone; Git, `gh`, Node and pnpm must
 already be installed.
 
-1. Save the dataset metadata, then use **Commit & push** in Metadata (or Git
-   manually) on its current source feature branch. The dataset must be its own Git repository with a credential-free
+1. Save the dataset metadata, then use **Publish to GitHub** in Metadata (or Git
+   manually). First publication pushes main; later publication prepares a source PR branch. The dataset must be its own Git repository with a credential-free
    GitHub origin (`https://github.com/ACCOUNT/REPO.git` or
    `git@github.com:ACCOUNT/REPO.git`). Unsaved edits block the action; saved metadata
    must match the pushed branch snapshot. No manual SHA entry is needed.

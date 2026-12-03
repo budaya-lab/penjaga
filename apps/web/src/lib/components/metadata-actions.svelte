@@ -3,7 +3,8 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Field from '$lib/components/ui/field/index.js';
   import { Textarea } from '$lib/components/ui/textarea/index.js';
-  import { DEFAULT_COMMIT_MESSAGE, hasDatasetChanges, readDatasetBranch, requestDatasetCommit, type DatasetBranch } from '$lib/dataset-git.ts';
+  import { Input } from '$lib/components/ui/input/index.js';
+  import { DEFAULT_COMMIT_MESSAGE, readDatasetBranch, readDatasetPublishPreview, requestDatasetCommit, type DatasetBranch, type DatasetPublishPreview } from '$lib/dataset-git.ts';
 
   let { saving, saveMessage, saveError, dirty, syncError, reloadUrl, commitUrl, gitUrl, branchState,
     metadataText, onsave, checksPending = false, hasIssues = false, committing = $bindable(false) }: {
@@ -24,9 +25,13 @@
   let message = $state(DEFAULT_COMMIT_MESSAGE);
   let commitMessage = $state('');
   let commitError = $state('');
+  let publicationUrl = $state('');
+  let inspecting = $state(false);
+  let preview = $state<DatasetPublishPreview>();
+  let owner = $state('');
+  let previewRequest = 0;
   let statusRequest = 0;
-  let branchBlocked = $derived(gitState?.status !== 'ready' || ['main', 'master'].includes(gitState.branch));
-  let canCommit = $derived(!!commitUrl && !saving && !committing && !refreshing && !dirty && !syncError && !checksPending && !hasIssues && !branchBlocked && hasDatasetChanges(gitState));
+  let canCommit = $derived(!!commitUrl && !saving && !committing && !refreshing && !inspecting && !dirty && !syncError && !checksPending && !hasIssues && gitState?.status === 'ready');
   let status = $derived.by(() => {
     if (saving) return 'Saving metadata…';
     if (committing) return 'Publishing saved changes to GitHub…';
@@ -35,15 +40,13 @@
     if (hasIssues) return 'Resolve metadata checks before publishing. Save can still keep incomplete work locally.';
     if (refreshing) return 'Checking saved files and unpushed commits…';
     if (gitState?.status !== 'ready') return gitState?.message ?? 'Git status has not been checked.';
-    if (branchBlocked) return `You are on ${gitState.branch}. Switch to a feature branch before publishing.`;
     if (gitState.changes.length) return `Saved changes in ${gitState.changes.join(' and ')} need a commit.`;
-    if (gitState.ahead === null) return 'This branch has not been published to origin yet.';
-    if (gitState.ahead > 0) return `${gitState.ahead} local commit${gitState.ahead === 1 ? '' : 's'} ready to push.`;
-    return 'Nothing to publish to GitHub.';
+    if (gitState.ahead) return `${gitState.ahead} local commit${gitState.ahead === 1 ? '' : 's'} ready to push.`;
+    return 'Publish to GitHub inspects all repository changes and handles branch setup.';
   });
 
   onMount(() => { if (gitUrl) void refreshGit(); });
-  onDestroy(() => { statusRequest++; });
+  onDestroy(() => { statusRequest++; previewRequest++; });
 
   async function refreshGit() {
     if (!gitUrl) return;
@@ -63,33 +66,56 @@
   async function save() {
     commitMessage = '';
     commitError = '';
+    publicationUrl = '';
     await onsave();
     await refreshGit();
   }
 
   function openCommit() {
     if (!canCommit) return;
-    commitError = '';
     showDialog?.();
+    void inspectPublish();
+  }
+
+  async function inspectPublish() {
+    if (!commitUrl) return;
+    const request = ++previewRequest;
+    inspecting = true;
+    preview = undefined;
+    commitError = '';
+    try {
+      const response = await fetch(`${commitUrl}/preview`, { cache: 'no-store' });
+      const value: unknown = await response.json();
+      if (!response.ok) throw new Error(value && typeof value === 'object' && 'message' in value && typeof value.message === 'string' ? value.message : 'Could not inspect publication.');
+      if (request === previewRequest) {
+        preview = readDatasetPublishPreview(value);
+        if (!owner || preview.kind === 'pr') owner = preview.owner;
+      }
+    } catch (cause) {
+      if (request === previewRequest) commitError = cause instanceof Error ? cause.message : 'Could not inspect publication.';
+    } finally { if (request === previewRequest) inspecting = false; }
   }
 
   async function commit() {
-    if (!canCommit || !message.trim() || gitState?.status !== 'ready') return;
+    if (!canCommit || !preview || !message.trim()) return;
     committing = true;
     commitMessage = '';
     commitError = '';
     try {
-      const value = await requestDatasetCommit(commitUrl!, metadataText, message, gitState.branch);
+      const value = await requestDatasetCommit(commitUrl!, metadataText, message, preview, owner);
       if (value.status === 'error') {
         commitError = value.message;
+        preview = undefined;
         return;
       }
       commitMessage = value.message;
-      gitState = { ...gitState, changes: [], ahead: 0 };
+      publicationUrl = value.url ?? '';
+      gitState = { status: 'ready', branch: value.branch, changes: [], ahead: 0 };
       closeDialog?.();
     } catch (cause) {
       console.error('Dataset commit request failed.', cause instanceof Error ? cause.name : 'Unknown error');
-      commitError = 'The result could not be confirmed. Check Git status below; any local commit is kept and can be pushed again without duplication.';
+      commitError = 'The result could not be confirmed. Inspect publication again; local commits and any created repository or PR are kept for retry.';
+      preview = undefined;
     } finally {
       await refreshGit();
       committing = false;
@@ -113,7 +139,11 @@
     <Button type="button" variant="outline" disabled>Reset form</Button>
     <Button href={reloadUrl} variant="ghost" data-sveltekit-reload>Reload file</Button>
   </div>
-  {#if commitMessage && !dirty}<p role="status" class="text-sm">{commitMessage}</p>{/if}
+  {#if commitMessage && !dirty}
+    <p role="status" class="text-sm">{commitMessage}
+      {#if publicationUrl}<Button href={publicationUrl} variant="link" size="sm" target="_blank" rel="noopener noreferrer">Open on GitHub</Button>{/if}
+    </p>
+  {/if}
 </div>
 
 <dialog {@attach connectDialog} aria-labelledby={`${id}-title`} aria-describedby={`${id}-scope`}
@@ -121,20 +151,32 @@
   class="m-auto w-full max-w-lg rounded-lg border bg-background p-6 text-foreground shadow-lg backdrop:bg-foreground/20">
   <form onsubmit={(event) => { event.preventDefault(); void commit(); }} class="flex flex-col gap-4" aria-busy={committing}>
     <h2 id={`${id}-title`} class="font-heading text-xl font-semibold">Publish to GitHub</h2>
-    <p id={`${id}-scope`} class="text-sm text-muted-foreground">Only saved metadata and generated README changes go to <strong>{gitState?.status === 'ready' ? gitState.branch : 'the current branch'}</strong>. Unrelated changes stay untouched. This does not create a release or submit to the portal.</p>
-    {#if gitState?.status === 'ready' && gitState.changes.length}
-      <ul class="list-disc pl-5 text-sm">{#each gitState.changes as path (path)}<li><code>{path}</code></li>{/each}</ul>
-      <Field.Field>
-        <Field.Label for={`${id}-message`} required>Commit message</Field.Label>
-        <Textarea id={`${id}-message`} bind:value={message} rows={4} maxlength={200} disabled={committing} required />
-      </Field.Field>
-    {:else}
-      <p class="text-sm">Your existing local commit will be pushed. No new commit will be created.</p>
+    <p id={`${id}-scope`} class="text-sm text-muted-foreground">Publish all tracked changes and nonignored new files, including existing local commits. Ignore rules do not remove tracked files or history. You decide what belongs in this repository. This does not create a release or submit to the portal.</p>
+    {#if inspecting}<p role="status" class="text-sm">Inspecting repository files and GitHub…</p>{/if}
+    {#if preview}
+      {#if preview.kind === 'create'}
+        <Field.Field>
+          <Field.Label for={`${id}-owner`}>GitHub owner *</Field.Label>
+          <Input id={`${id}-owner`} bind:value={owner} maxlength={39} pattern={"[A-Za-z0-9]([A-Za-z0-9\\-]{0,37}[A-Za-z0-9])?"} disabled={committing} required />
+          <Field.Description>Your GitHub username, or an organization where you can create repositories. Always private.</Field.Description>
+        </Field.Field>
+        <p class="text-sm">Create <strong>{owner}/{preview.repository.split('/')[1]}</strong> privately and publish <code>main</code>.</p>
+      {:else}
+        <p class="text-sm"><strong>{preview.private ? 'Private' : 'Public'} repository: {preview.repository}</strong>. Steward handles <code>{preview.branch}</code> and opens or updates its PR.</p>
+      {/if}
+      {#if preview.changes.length}
+        <ul class="max-h-48 overflow-auto pl-5 text-sm list-disc">{#each preview.changes as path (path)}<li><code class="wrap-anywhere">{path}</code></li>{/each}</ul>
+      {:else}<p class="text-sm">No working-file changes. Existing commits or PRs will be checked.</p>{/if}
     {/if}
+    <Field.Field>
+      <Field.Label for={`${id}-message`}>Commit message *</Field.Label>
+      <Textarea id={`${id}-message`} bind:value={message} rows={4} maxlength={200} disabled={committing} required />
+    </Field.Field>
     {#if commitError}<p role="alert" class="text-sm text-destructive">{commitError}</p>{/if}
     <div class="flex flex-wrap justify-end gap-2">
       <Button type="button" variant="ghost" disabled={committing} onclick={() => closeDialog?.()}>Cancel</Button>
-      <Button type="submit" disabled={!canCommit || !message.trim()}>{committing ? 'Publishing…' : 'Publish to GitHub'}</Button>
+      {#if !preview && !inspecting}<Button type="button" variant="outline" disabled={committing} onclick={inspectPublish}>Retry inspection</Button>{/if}
+      <Button type="submit" disabled={!canCommit || !preview || !message.trim()}>{committing ? 'Publishing…' : 'Publish to GitHub'}</Button>
     </div>
   </form>
 </dialog>
