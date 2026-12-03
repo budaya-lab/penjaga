@@ -47,10 +47,10 @@ function countText(resource: Record<string, unknown>): string {
 }
 
 function notes(existing: string): string {
-  const marker = existing.indexOf(notesMarker);
-  if (marker !== -1) return existing.slice(marker + notesMarker.length);
   const digest = createHash('sha256').update(existing).digest('hex');
   if (templateReadmes.some(({ sha256 }) => sha256 === digest)) return '\n';
+  const marker = existing.indexOf(notesMarker);
+  if (marker !== -1) return existing.slice(marker + notesMarker.length);
   return existing ? `\n\n${existing}` : '\n';
 }
 

@@ -11,9 +11,13 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
     return json({ status: 'error', message: 'Supply application/json.' }, { status: 415 });
   try {
     const input = readMetadataObject(await readSaveText(request));
-    if (typeof input.text !== 'string' || typeof input.message !== 'string' || typeof input.branch !== 'string')
+    if (typeof input.text !== 'string' || typeof input.message !== 'string' || typeof input.branch !== 'string'
+      || typeof input.targetBranch !== 'string' || typeof input.destination !== 'string' || typeof input.private !== 'boolean' || (input.owner !== undefined && typeof input.owner !== 'string'))
       return json({ status: 'error', message: 'Supply saved metadata and a commit message.' }, { status: 400 });
-    return json(await commitDataset(process.env.DATASET_ROOT, params.name, { text: input.text, message: input.message, branch: input.branch }));
+    return json(await commitDataset(process.env.DATASET_ROOT, params.name, {
+      text: input.text, message: input.message, branch: input.branch,
+      targetBranch: input.targetBranch, destination: input.destination, private: input.private, owner: input.owner,
+    }));
   } catch (cause) {
     if (cause instanceof DatasetGitError) return json({ status: 'error', message: cause.message }, { status: 409 });
     if (cause instanceof MetadataDraftError) return json({ status: 'error', message: cause.message }, { status: 400 });

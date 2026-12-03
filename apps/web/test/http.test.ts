@@ -127,6 +127,34 @@ for (const mode of ['dev', 'built'] as const) {
     assert.equal((await fetch(url, { headers: { ...headers, origin: 'https://untrusted.example' } })).status, 403);
   });
 
+  test(`${mode}: offers local dataset creation and refuses unsafe requests before template setup`, async (t) => {
+    const root = await fixture(t);
+    await fs.mkdir(join(root, 'ds-existing'));
+    const before = await snapshot(root);
+    const { url } = await serve(t, mode, root);
+    const dashboard = await (await fetch(url)).text();
+    assert.match(dashboard, /href="(?:\.\/|\/)datasets\/new"[^>]*>[\s\S]*?New dataset/);
+    const endpoint = `${url}/datasets/new`;
+    const form = (await (await fetch(endpoint)).text()).replace(/<!--[\s\S]*?-->/g, '');
+    assert.match(form, /<h1[^>]*>\s*New dataset/);
+    assert.match(form, /name="name"/);
+    assert.match(form, /Create dataset/);
+    const post = (body: string, headers: Record<string, string> = {}) => fetch(endpoint, {
+      method: 'POST', headers: { origin: url, 'content-type': 'application/x-www-form-urlencoded', ...headers }, body,
+    });
+    assert.equal((await post('name=ds-new', { origin: 'https://untrusted.example' })).status, 403);
+    assert.equal((await post('{"name":"ds-new"}', { 'content-type': 'application/json' })).status, 415);
+    assert.equal((await post('name=' + 'a'.repeat(1024))).status, 413);
+    const invalid = await post('name=../ds-escape');
+    assert.equal(invalid.status, 400);
+    assert.match(await invalid.text(), /Use a lowercase ds-/);
+    assert.equal((await post('name=ds-one&name=ds-two')).status, 400);
+    const collision = await post('name=ds-existing');
+    assert.equal(collision.status, 409);
+    assert.match(await collision.text(), /already exists/);
+    assert.deepEqual(await snapshot(root), before);
+  });
+
   test(`${mode}: shows the dataset branch and protects commit/push requests before Git writes`, async (t) => {
     const root = await fixture(t);
     const directory = join(root, 'ds-example');
@@ -139,17 +167,20 @@ for (const mode of ['dev', 'built'] as const) {
     const html = await (await fetch(`${url}/datasets/ds-example?view=metadata`)).text();
     assert.match(html, /refactor\/test-metadata/);
     assert.match(html, /Publish to GitHub/);
-    assert.match(html, /chore\(metadata\): update dataset metadata/);
+    assert.match(html, /chore\(dataset\): update dataset files/);
     const gitState = await (await fetch(`${url}/datasets/ds-example/git`)).json();
     assert.deepEqual(gitState, { status: 'ready', branch: 'refactor/test-metadata', changes: ['datapackage.json'], ahead: null });
     const endpoint = `${url}/datasets/ds-example/commit`;
     assert.equal((await fetch(endpoint)).status, 405);
+    assert.equal((await fetch(`${endpoint}/preview`)).status, 409, 'an unconnected non-Steward repository stops before GitHub inspection');
+    assert.equal((await fetch(`${endpoint}/preview`, { headers: { origin: 'https://untrusted.example' } })).status, 403);
     assert.equal((await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 403);
     const post = (body: string, type = 'application/json') => fetch(endpoint, { method: 'POST', headers: { origin: url, 'content-type': type }, body });
     assert.equal((await post('{}', 'text/plain')).status, 415);
     for (const body of ['{bad', '[]', '{}', '{"text":1,"message":"test"}', '{"text":"{}","message":1}']) assert.equal((await post(body)).status, 400);
-    assert.equal((await post('{"text":"{}","message":"","branch":"refactor/test-metadata"}')).status, 409);
-    const invalid = await post('{"text":"{}","message":"chore(metadata): update","branch":"refactor/test-metadata"}');
+    const publication = { text: '{}', message: '', branch: 'refactor/test-metadata', targetBranch: 'refactor/test-metadata', destination: 'example/ds-example', private: true };
+    assert.equal((await post(JSON.stringify(publication))).status, 409);
+    const invalid = await post(JSON.stringify({ ...publication, message: 'chore(dataset): update' }));
     assert.equal(invalid.status, 409);
     assert.match(await invalid.text(), /metadata checks/);
     assert.deepEqual(await snapshot(root), before);
@@ -282,7 +313,7 @@ for (const mode of ['dev', 'built'] as const) {
     const { url } = await serve(t, mode, root);
     const listing = await (await fetch(url)).text();
     const links = [...listing.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
-    const href = links.find((value) => value.includes('/datasets/'));
+    const href = links.find((value) => new URL(value, url).pathname === `/datasets/${encodeURIComponent(name)}`);
     assert.ok(href);
     const selected = new URL(href, url);
     selected.searchParams.set('view', 'datapackage');
@@ -893,7 +924,8 @@ for (const mode of ['dev', 'built'] as const) {
       assert.ok(button, label); assert.match(button[0], /\bdisabled(?:[=\s>])/);
     }
     assert.match(html, /Reload file/);
-    const controls = [...html.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map(([element]) => element);
+    const metadataForm = html.replace(/<dialog\b[\s\S]*?<\/dialog>/g, '');
+    const controls = [...metadataForm.matchAll(/<(?:input|textarea)\b[^>]*>/g)].map(([element]) => element);
     const previews = controls.filter((element) => /\sreadonly(?:[=\s/>])/.test(element));
     assert.equal(controls.length - previews.length, 10, 'candidates add no editable form controls');
     assert.equal(previews.length, 4, 'the unlisted file has four read-only preview fields');

@@ -67,7 +67,40 @@ to re-run server loads even when returning from a shallow URL to the underlying
 README route. It keeps the dataset-scoped draft and does not reload the document. Failed or pending inputs remain visible and do not
 silently replace the last representable JSON. A direct JSON visit shows saved
 text until Metadata is opened. Reset remains disabled. Direct JSON editing and
-dataset creation are not implemented.
+first-time GitHub repository creation are not implemented.
+
+### Local dataset creation
+
+An explicit native form POST to `/datasets/new` creates one immediate `ds-*`
+child under `DATASET_ROOT`, then redirects to Metadata. Names are validated
+without normalization, and exclusive directory creation refuses collisions and
+links. A 1 KiB request limit and same-origin checks precede template setup.
+
+The app lazily prepares an owned bare Git cache at
+`~/.cache/penjaga/tpl-dataset`, outside the dataset root, using one fixed upstream
+and pinned commit. No new environment variable or template-selection mechanism
+is introduced. A bounded regular-file marker identifies the cache and completed
+fetch; unmarked or linked caches are never adopted/reset. Later creations read
+the pinned tree without fetching. Git object reads avoid working-tree filters,
+hooks and inherited template Git configuration. Template tree/file/depth limits
+bound copying; no dataset scripts or dependency installers run.
+
+Creation copies tooling/workflows/docs/ignore rules, replaces the descriptor with
+the entered name and empty research fields, sets the explicitly approved new-repo
+version `0.0.0`, clears the release manifest and omits example data/inherited
+CHANGELOG. The exact reviewed template README remains eligible for replacement
+by normal Save generation. A fresh, uncommitted local `main` repository and local
+template-revision marker are created; no remote, tags or template history are
+inherited. This marker records scaffolding, not data provenance. Operations
+serialize in the app's single process. Failures before allocation create no
+dataset; later failures retain the new folder and refuse overwrite on retry.
+As with other local filesystem operations, this is not a sandbox against hostile
+concurrent filesystem changes.
+
+Creation remains separate from explicit first-time GitHub bootstrap and
+repository-wide PR publication, described below.
+
+### Metadata Save
 
 Explicit Save posts the serialized document as UTF-8 `application/json` to
 `/datasets/[name]/save`. The server bounds the body to 5 MiB, repeats strict
@@ -86,7 +119,8 @@ renderer/writer. It uses the saved object, existing resource counts and optional
 changes the descriptor/buckets. The same bounded reader admits this additional
 fixed filename with a 1 MB limit. README generation preserves notes after
 `<!-- notes -->`, keeps unmarked handwritten text and discards only exact
-reviewed templates. It caps output at 5 MiB and atomically replaces changed
+reviewed templates. Exact template recognition precedes notes extraction so
+inline marker examples in template instructions are not mistaken for notes. It caps output at 5 MiB and atomically replaces changed
 README bytes using the same writer as the descriptor. A README failure returns a
 separate warning with metadata Save success. The writes are not a two-file
 transaction. Generated READMEs start with title, name/Created-date subtitle,
@@ -98,27 +132,49 @@ honors Markdown's hidden tight-list paragraph tokens. Portable validation remain
 
 ## Explicit dataset Git operations
 
-The Metadata footer displays the current dataset branch, saved-file changes and
-locally unpushed commit count. A read-only no-store `/datasets/[name]/git` endpoint
-refreshes this state after Save/push, without network fetches, index writes,
-rename detection or clean filters. Clean datasets disable commit/push. The editable
-predefined message appears only in a native confirmation dialog, not the form. A separate same-origin POST to `/datasets/[name]/commit` commits
-and pushes only saved metadata and a marked generated README. It rechecks the
-submitted document against the saved descriptor and shared metadata checks.
-Path-limited Git commits preserve unrelated index/worktree changes. Ordinary
-resource bytes, bucket data and source history are not read or fetched; hooks
-are disabled and clean filters are refused. Saved incomplete metadata remains
-possible, but Commit & push requires passing checks.
+Passive `/datasets/[name]/git` status remains metadata-only and uses local
+tracking refs without network fetches, index writes or research scans. Clean
+metadata does not disable Publish, because resources may have changed. Explicit
+`GET /datasets/[name]/commit/preview` checks the complete file scope and GitHub
+identity, then returns the destination, privacy and proposed branch for the
+confirmation dialog. Only the same-origin confirmed POST commits/pushes. It
+rechecks saved metadata, shared checks, source/target branch, destination and
+visibility. Save and unlisted-resource issues remain independent.
 
-The source must be its own repository with matching credential-free GitHub
-origin fetch/push destinations. Read-only remote refs establish the destination;
-main/master/remote-default/detached branches and remote advancement are refused.
-Only metadata/README may appear in existing ahead commits; otherwise the push
-is blocked before committing. No automatic merge, local branch creation or
-force-push occurs. A new remote feature branch can be based on the verified
-remote default tip. Operations serialize per dataset; failed pushes retain a
-local commit for a duplicate-free retry. This is the only user-approved source
-Git-write flow; Save and portal submission do not invoke it automatically.
+Publication uses normal Git scope: all tracked changes/deletions, nonignored
+new files and existing local commits. Previously staged work and handwritten
+READMEs are included intentionally. There is no content classification. The
+source must own its `.git` directory; detached HEAD, linked Git directories and
+worktrees are refused. Matching credential-free GitHub fetch/push origins and
+provider repository IDs establish identity. A 10,000-file limit bounds inspection.
+Executable filters are checked before full status/staging, and against both the
+working attributes and target tree before checkout. Hooks and commit signing are
+disabled. Git must support `check-attr --source`.
+
+With no remote, only a Steward-created local dataset may bootstrap a new private
+repository under the chosen owner. The GitHub create API enforces name collision
+refusal; no existing name is silently adopted. A bounded local `.git/penjaga-publish`
+marker records the returned repository ID before origin setup. Verified empty
+private remotes with this marker can retry the initial main push. Once the remote
+has its main history, future publications take the existing-repository PR path,
+regardless of local tracking configuration. First publication leaves local main
+in place instead of creating a speculative feature branch.
+
+Existing repositories always use a PR against the verified default branch.
+Steward creates/reuses the work branch automatically; an app-created branch name
+uses `feat/dataset-<default-sha-prefix>`. Existing feature branches remain usable.
+A merged PR at the current HEAD triggers a new branch from the default tip,
+including after squash merges. The explicit operation may fetch the verified
+default branch and perform safe fast-forwards. It does not reset, stash, rebase,
+force-push or merge conflicts; divergence and remote feature advancement stop
+without overwriting work. Metadata is rechecked after branch preparation, and
+GitHub ID/privacy/default branch are verified again before push. Existing PRs are
+matched by repository, non-fork head and base, then reused after push; a new PR
+is created only when needed. Retries preserve commits and already-created remotes
+or PRs. Ambiguous create-response failures stop for inspection rather than adopt
+an unverified existing repository. Operations serialize per dataset. Success
+returns a verified GitHub repository/PR URL; no PR merge, release or portal
+submission occurs automatically.
 
 ## Portal proposals
 

@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { createServer } from 'vite';
-import { DEFAULT_COMMIT_MESSAGE, hasDatasetChanges, readDatasetBranch, requestDatasetCommit } from '../src/lib/dataset-git.ts';
+import { DEFAULT_COMMIT_MESSAGE, hasDatasetChanges, readDatasetBranch, readDatasetPublishPreview, requestDatasetCommit } from '../src/lib/dataset-git.ts';
 
-test('commit controls depend on real Git changes and the editable message is only inside a closed confirmation dialog', async (t) => {
+test('publish inspection is available on main and for resource-only work, with confirmation before writes', async (t) => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'steward-metadata-actions-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const app = fileURLToPath(new URL('../', import.meta.url));
@@ -36,13 +36,16 @@ test('commit controls depend on real Git changes and the editable message is onl
   assert.match(dialog, /does not create a release or submit to the portal/);
   assert.doesNotMatch(action(html), /\sdisabled(?:=|[\s/>])/);
   const clean = view({ branchState: { ...ready, changes: [] } });
-  assert.match(action(clean), /\sdisabled(?:=|[\s/>])/);
-  assert.match(clean, /Nothing to publish to GitHub/);
+  assert.doesNotMatch(action(clean), /\sdisabled(?:=|[\s/>])/);
+  assert.match(clean, /inspects all repository changes/);
+  const main = view({ branchState: { ...ready, branch: 'main', ahead: null, changes: [] } });
+  assert.doesNotMatch(action(main), /\sdisabled(?:=|[\s/>])/);
+  assert.doesNotMatch(main, /Switch to a feature branch|has not been published/);
   const ahead = view({ branchState: { ...ready, changes: [], ahead: 1 } });
   assert.match(action(ahead), /Publish to GitHub/);
   assert.doesNotMatch(action(ahead), /\sdisabled(?:=|[\s/>])/);
   assert.match(ahead, /1 local commit ready to push/);
-  for (const patch of [{ dirty: true }, { saving: true }, { checksPending: true }, { hasIssues: true }, { syncError: 'Pending edit' }, { branchState: { ...ready, branch: 'main' } }])
+  for (const patch of [{ dirty: true }, { saving: true }, { checksPending: true }, { hasIssues: true }, { syncError: 'Pending edit' }])
     assert.match(action(view(patch)), /\sdisabled(?:=|[\s/>])/);
 });
 
@@ -56,19 +59,35 @@ test('Git-state admission distinguishes clean, uncommitted, unpushed and unknown
     assert.throws(() => readDatasetBranch(value), /Git status/);
 });
 
+test('first publication sends the chosen owner, private visibility and confirmed destination', async () => {
+  const preview = readDatasetPublishPreview({ kind: 'create', repository: 'example/ds-new', owner: 'example', private: true,
+    sourceBranch: 'main', branch: 'main', changes: ['datapackage.json', 'data.csv'] });
+  const reply = await requestDatasetCommit('/commit', () => '{}', 'Initial dataset', preview, 'chosen-org', async (_url, options) => {
+    assert.deepEqual(JSON.parse(String(options?.body)), { text: '{}', message: 'Initial dataset', branch: 'main', targetBranch: 'main',
+      destination: 'chosen-org/ds-new', private: true, owner: 'chosen-org' });
+    return Response.json({ status: 'pushed', message: 'Published', branch: 'main', commit: 'a'.repeat(40), url: 'https://github.com/chosen-org/ds-new' });
+  });
+  assert.equal(reply.status, 'pushed');
+  assert.throws(() => readDatasetPublishPreview({ ...preview, kind: ['create'] }), /Could not inspect/);
+  await assert.rejects(requestDatasetCommit('/commit', () => '{}', 'Initial dataset', preview, 'chosen-org', async () =>
+    Response.json({ status: 'pr', message: 'Published', branch: 'main', commit: 'a'.repeat(40), url: 'https://untrusted.example/pull/1' })), /unrecognized publication link/);
+});
+
 test('confirmation reads the latest saved text and edited message, and preserves actionable server failures', async () => {
   let text = '{"title":"Loaded"}';
   const getText = () => text;
   text = '{"title":"Saved after editing"}';
   const editedMessage = 'fix(metadata): correct description\n\nUse the confirmed source description.';
   const requests: unknown[] = [];
-  const result = await requestDatasetCommit('/commit', getText, editedMessage, 'metadata/review', async (_url, options) => {
+  const preview = { kind: 'pr' as const, repository: 'example/ds-example', owner: 'example', private: true,
+    sourceBranch: 'metadata/review', branch: 'metadata/review', changes: ['datapackage.json'] };
+  const result = await requestDatasetCommit('/commit', getText, editedMessage, preview, 'example', async (_url, options) => {
     requests.push(JSON.parse(String(options?.body)));
     return Response.json({ status: 'pushed', message: 'Pushed', branch: 'metadata/review', commit: 'a'.repeat(40) });
   });
-  assert.deepEqual(requests, [{ text, message: editedMessage, branch: 'metadata/review' }]);
+  assert.deepEqual(requests, [{ text, message: editedMessage, branch: 'metadata/review', targetBranch: 'metadata/review', destination: 'example/ds-example', private: true }]);
   assert.equal(result.status, 'pushed');
-  const failed = await requestDatasetCommit('/commit', getText, editedMessage, 'metadata/review', async () =>
+  const failed = await requestDatasetCommit('/commit', getText, editedMessage, preview, 'example', async () =>
     Response.json({ status: 'error', message: 'The remote branch has newer commits.' }, { status: 409 }));
   assert.deepEqual(failed, { status: 'error', message: 'The remote branch has newer commits.' });
 });
