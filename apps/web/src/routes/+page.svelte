@@ -55,9 +55,12 @@
                 attention.
             </p>
         </div>
-        <Button href={refreshUrl} variant="outline" data-sveltekit-reload>
-            <RefreshIcon data-icon="inline-start" aria-hidden="true" />Refresh
-        </Button>
+        <div class="flex flex-wrap gap-2">
+            <Button href={resolve("/datasets/new")}>New dataset</Button>
+            <Button href={refreshUrl} variant="outline" data-sveltekit-reload>
+                <RefreshIcon data-icon="inline-start" aria-hidden="true" />Refresh
+            </Button>
+        </div>
     </div>
 
     <DatasetCounts counts={data.counts} />

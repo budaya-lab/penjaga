@@ -9,4 +9,5 @@ export const templateReadmes = [
   { ref: 'v1.0.0', commit: '4fa019c137c7ab8988e942c9b93438786b265dcd', sha256: '0b8ab4307df9303bd1fd44e59fefb0941049a5ac95465fc9fb2b5d36c2dbbad6' },
   { ref: 'v2.0.0', commit: '0bbdc16b165ab56f0ccd572c5840052c420be0ff', sha256: 'a5470536503a4078c44ef3cb2e272bcaf483d0923eb21d3a7f577b174a2ca4b9' },
   { ref: 'reviewed-main', commit: '0706c40d493586ed9e5decffd42ddfdf0880e70d', sha256: '928dcfb94e3b82dd108d4ddab3fe546e46f722fbee7441f00cf8b2723b06e434' },
+  { ref: 'creation-template', commit: '4f501bf934322edf16593fb85732d5e368432a2c', sha256: '06fac9ea98603cdafe0a1e74993db7c373590a669b8b56c986c1d10a85f2c41d' },
 ] as const;
