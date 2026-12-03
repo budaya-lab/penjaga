@@ -133,6 +133,13 @@ test('old generated README headers remain hidden and notes survive regeneration'
   assert.equal(generateReadme(descriptor, undefined, updated), updated);
 });
 
+test('discards reviewed templates before considering inline notes-marker examples, with or without buckets', async () => {
+  const template = await fs.readFile(new URL('./fixtures/template-readme-current.md', import.meta.url), 'utf8');
+  for (const buckets of [undefined, parseBuckets('category,count\nBooks,7\n')]) {
+    assert.equal(generateReadme(descriptor, buckets, template), generateReadme(descriptor, buckets));
+  }
+});
+
 test('preserves notes byte-for-byte and is stable on repeated generation', () => {
   const notes = '\r\n\r\n## Human notes\r\n  Keep spacing.  \r\n<!-- notes -->\r\n';
   const existing = '# Old generated section\n<!-- notes -->' + notes;
