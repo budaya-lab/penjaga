@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.0](https://github.com/budaya-lab/penjaga/compare/v3.6.0...v3.7.0) (2026-12-03)
+
+
+### Features
+
+* **steward:** create and publish datasets ([6a05c36](https://github.com/budaya-lab/penjaga/commit/6a05c363bd85fa57e54a2a9d29868378eed98c01))
+* **steward:** create local datasets from the template ([aec2499](https://github.com/budaya-lab/penjaga/commit/aec24992d96941c0a8f4f57ba32fcd9bbfa2fee0))
+* **steward:** manage dataset publication and pull requests ([19271de](https://github.com/budaya-lab/penjaga/commit/19271de9049e05f2ec34bb121633b1e071df36ba))
+
+
+### Bug Fixes
+
+* **steward:** recognize template readmes before notes ([dcc3cc7](https://github.com/budaya-lab/penjaga/commit/dcc3cc715a84d74dfc26e845ba288e2ed810bf1c))
+
 ## [3.6.0](https://github.com/budaya-lab/penjaga/compare/v3.5.0...v3.6.0) (2026-12-02)
 
 
