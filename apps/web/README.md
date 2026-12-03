@@ -9,6 +9,68 @@ unpushed commits and missing upstream tracking. These read-only checks never
 fetch source history or scan research files. Unavailable Git state does not hide
 the dataset or change its metadata status. Refresh reloads both statuses.
 
+## GitHub datasets
+
+In the sidebar's **GitHub** section, choose **Add account** and enter an account
+or organisation. Added owners appear beneath that section; select one to see its
+`ds-*` repositories in the same dense table layout as local datasets, including
+supplied Task/Project/Stage/Creators metadata and remote visibility/availability.
+Open a dataset name for its read-only preview and explicit clone action.
+
+The account page opens immediately with **Loading datasets…** while GitHub is
+queried. You can switch accounts during loading. A failed request shows its
+failure and **Retry loading datasets**, without removing the saved account.
+JavaScript is required for the streamed dataset table; README and metadata
+preview URLs remain readable without it.
+
+Accounts are bookmarks, not additional logins. Only their names are remembered in
+this browser's local storage, for this app origin, across reloads and app
+restarts. Other browsers/profiles or a different app origin have their own list.
+Use an owner's **Remove from sidebar** action to forget it; removal never deletes
+or changes GitHub repositories or local clones. Storage errors are shown rather
+than pretending an account was saved.
+
+Steward uses the existing local `gh` login, including private repositories that
+login can access. Pages include other repository names: use **Next** when
+available, even if the current page has no dataset candidates. Authentication,
+SSO or permission failures require fixing the local login; Steward does not
+change permissions or visibility.
+
+Remote previews read only root `datapackage.json` and `README.md` from **main**,
+at one identified commit. Missing main is reported without substituting another
+default branch or release. Supplied metadata, shared metadata-check results,
+visibility and archived status remain distinct. Browsing does not download
+resources, buckets, images or linked sources, and never modifies local datasets.
+Private metadata stays in the local app; browsing does not submit it to the portal.
+
+**Available locally** matches verified GitHub origin destinations, not folder or
+metadata names. **Open local** opens an existing copy; multiple copies are shown
+separately. Unresolved local identity is labelled rather than assumed absent.
+
+To bring a remote-only dataset into the workspace, open its preview, review the
+repository, visibility, main snapshot and absolute destination, then select
+**Clone locally**. No extra confirmation checkbox is required. This downloads
+tracked repository files, not just metadata. It creates a new immediate child of
+`DATASET_ROOT`, preserving the
+repository name without normalization. Existing paths, including empty folders
+and links, are never overwritten or adopted. Names must satisfy the same local
+lowercase `ds-*` naming rules as new datasets.
+
+The clone is shallow and main-only: it downloads the confirmed commit's tree, not
+historical file versions. Checkout permits at most 10,000 tree entries, 10 path
+segments, 1,024 UTF-8 bytes per path, 16 MiB per file and 64 MiB of tracked file
+contents; Git/gh commands have a 120-second timeout and bounded output.
+Symbolic links, unsafe paths and checkout filters (including LFS filters) are
+refused. Submodule contents and external LFS objects are not downloaded. Hooks
+and dataset scripts do not run, and dependencies are not installed.
+
+Successful checkout opens the normal local README view. Editing, Save, Publish
+and portal submission remain separate actions. If main, repository identity or
+visibility changes before checkout, refresh and review again. Failed
+checkouts retain their new folder for inspection; retry refuses that destination
+rather than deleting or overwriting it. Inspect partial output outside Steward.
+No remote commit, push, PR or release is created by cloning.
+
 ## New dataset
 
 Choose **New dataset** on the dashboard and enter the exact folder name, such as

@@ -14,6 +14,13 @@
     let datasetName = $derived(
         page.route.id === "/datasets/[name]" ? page.params.name : undefined,
     );
+    let github = $derived(page.route.id?.startsWith("/github") ?? false);
+    let githubOwner = $derived(
+        github ? page.params.owner ?? page.url.searchParams.get("owner") : null,
+    );
+    let remoteName = $derived(
+        page.route.id === "/github/[owner]/[name]" ? page.params.name : undefined,
+    );
 </script>
 
 <a
@@ -36,7 +43,13 @@
                 <Breadcrumb.Root aria-label="Breadcrumb" class="min-w-0">
                     <Breadcrumb.List class="flex-nowrap">
                         <Breadcrumb.Item class="shrink-0">
-                            {#if datasetName}
+                            {#if github}
+                                {#if githubOwner}
+                                    <Breadcrumb.Link href={resolve("/github")}>GitHub</Breadcrumb.Link>
+                                {:else}
+                                    <Breadcrumb.Page>GitHub</Breadcrumb.Page>
+                                {/if}
+                            {:else if datasetName}
                                 <Breadcrumb.Link href={resolve("/")}
                                     >Datasets</Breadcrumb.Link
                                 >
@@ -52,6 +65,24 @@
                                     title={datasetName}
                                     >{datasetName}</Breadcrumb.Page
                                 >
+                            </Breadcrumb.Item>
+                        {/if}
+                        {#if githubOwner}
+                            <Breadcrumb.Separator />
+                            <Breadcrumb.Item class="min-w-0">
+                                {#if remoteName}
+                                    <Breadcrumb.Link href={resolve(`/github?${new URLSearchParams({ owner: githubOwner })}`)}>
+                                        {githubOwner}
+                                    </Breadcrumb.Link>
+                                {:else}
+                                    <Breadcrumb.Page class="truncate" title={githubOwner}>{githubOwner}</Breadcrumb.Page>
+                                {/if}
+                            </Breadcrumb.Item>
+                        {/if}
+                        {#if remoteName}
+                            <Breadcrumb.Separator />
+                            <Breadcrumb.Item class="min-w-0">
+                                <Breadcrumb.Page class="truncate" title={remoteName}>{remoteName}</Breadcrumb.Page>
                             </Breadcrumb.Item>
                         {/if}
                     </Breadcrumb.List>

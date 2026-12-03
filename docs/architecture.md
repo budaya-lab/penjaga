@@ -69,6 +69,59 @@ silently replace the last representable JSON. A direct JSON visit shows saved
 text until Metadata is opened. Reset remains disabled. Direct JSON editing and
 first-time GitHub repository creation are not implemented.
 
+### GitHub dataset browsing
+
+The sidebar's **GitHub** section holds browser-local owner bookmarks. Explicit
+Add/remove operations persist only validated account/organisation names in local
+storage; they neither change authentication nor touch source repositories.
+Storage is read only after browser mount, never during server rendering, and
+read/write failures remain visible without silently discarding saved entries.
+The list is scoped to browser profile and app origin, with no server file or
+additional settings service.
+
+Selecting an owner opens `/github?owner=...`, a separate, explicit network-backed
+dashboard using the same table density and supplied metadata columns as local
+discovery. Owner-scoped pages use the existing server-side GitHub CLI login,
+including accessible private repositories, and filter `ds-*` candidates without
+treating names as metadata. A page with no candidates may still have a next page.
+Local discovery remains network-free. Remote responses are not publicly cached.
+
+The owner page streams its listing separately from the initial shell, so slow
+GitHub calls render an explicit pending state rather than blocking navigation.
+The promise handles failures before rendering starts; settled errors display a
+safe message and explicit retry, not an empty catalogue or a page-level loading
+error. Replacing the awaited listing on account/page changes prevents a late
+result from replacing the active account's table. This table needs JavaScript;
+server-rendered README/metadata detail previews remain independent.
+
+The browser service resolves **main explicitly** to a commit and reads only root
+metadata and README at that snapshot. Strict JSON admission and compiled shared
+checks remain separate from filesystem validation; README uses the existing
+escaped allowlisted renderer, never remote images or HTML injection. There are
+no remote bucket/resource reads. Missing main never falls back to another ref.
+Existing local copies are matched by safe matching GitHub origins, not names;
+passive matching does not fetch or modify those repositories.
+
+Selecting **Clone locally** sends a same-origin, bounded form POST containing the
+preview's repository ID, privacy and main SHA; there is no separate confirmation
+checkbox or flag. The checkout service repeats provider/ref verification,
+inspects the immutable recursive GitHub tree, and bounds entry count, paths,
+depth and file bytes before allocating a new immediate dataset directory.
+It initializes without templates/hooks and fetches only the confirmed commit
+with depth one, excluding historical resource versions. It compares the
+downloaded tree with the admitted tree, refuses checkout filters, verifies
+identity/main again, then checks out local main tracking origin/main. Git hooks,
+submodule recursion, LFS downloads and dataset scripts never run.
+
+Existing destinations are never adopted or overwritten. A temporary local
+`.git/penjaga-clone-pending` marker prevents interrupted checkouts being matched
+as ready; it is removed only after successful HEAD/branch/origin verification.
+Failures retain partial output and retries refuse collisions. Cloning does not
+commit, push, create PRs or submit portal records. Later Publish keeps its
+existing actual-default-branch PR behaviour, independent of the browser's fixed
+main preview/checkout policy. See [GitHub usage](../apps/web/README.md#github-datasets)
+for limits and user-facing failure handling.
+
 ### Local dataset creation
 
 An explicit native form POST to `/datasets/new` creates one immediate `ds-*`
