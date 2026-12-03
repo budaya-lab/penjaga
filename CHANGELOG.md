@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.8.0](https://github.com/budaya-lab/penjaga/compare/v3.7.0...v3.8.0) (2026-12-03)
+
+
+### Features
+
+* **steward:** add GitHub account browsing workspace ([4d4ff43](https://github.com/budaya-lab/penjaga/commit/4d4ff43915d1d9c641e9a4bd5c2be99482dfa5d7))
+* **steward:** browse GitHub datasets and clone locally ([902dfd9](https://github.com/budaya-lab/penjaga/commit/902dfd90d1683f3c6cdffa7a7d46d28639461597))
+* **steward:** clone GitHub main snapshots safely ([377e127](https://github.com/budaya-lab/penjaga/commit/377e127761377e5a0f76de2ee2e511d996c0ae70))
+* **steward:** discover GitHub datasets from main ([c7b454b](https://github.com/budaya-lab/penjaga/commit/c7b454b2abccda3cfb46f25fff2636601486348d))
+
 ## [3.7.0](https://github.com/budaya-lab/penjaga/compare/v3.6.0...v3.7.0) (2026-12-03)
 
 
